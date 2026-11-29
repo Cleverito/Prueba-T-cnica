@@ -1,74 +1,73 @@
 """
 Service de Resultados.
 
-A diferencia de los otros services, este no corresponde a una tabla
-propia: construye una vista agregada (conteos) a partir de Partido,
-Candidato y Voto. Usa SQL de agregación (GROUP BY/COUNT) en vez de
-traer todos los votos a Python y contarlos ahí, por eficiencia.
+No corresponde a una tabla propia: lee las vistas vw_resultados_partido y
+vw_resultados_candidato (database/02_vistas.sql), que hacen el conteo con
+GROUP BY/COUNT dentro de PostgreSQL. Así el cálculo vive en un solo lugar
+y la API y las consultas del curso usan exactamente la misma definición.
 """
 
-from sqlalchemy import func
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.models.partido import Partido
-from app.models.candidato import Candidato
-from app.models.voto import Voto
+from app.repositories.votacion_repository import VotacionRepository
+from app.exceptions.dominio_exceptions import RecursoNoEncontrado
 
 
 class ResultadosService:
     def __init__(self, db: Session):
         self.db = db
+        self.votacion_repository = VotacionRepository(db)
 
-    def calcular(self) -> dict:
-        partidos = self.db.query(Partido).order_by(Partido.id).all()
+    def calcular(self, votacion_id: int) -> dict:
+        votacion = self.votacion_repository.obtener_por_id(votacion_id)
+        if votacion is None:
+            raise RecursoNoEncontrado("Votación", votacion_id)
 
-        # Conteo de votos por candidato: una sola query agregada
-        conteo_por_candidato = dict(
-            self.db.query(Voto.candidato_id, func.count(Voto.id))
-            .filter(Voto.candidato_id.isnot(None))
-            .group_by(Voto.candidato_id)
-            .all()
-        )
+        partidos = self.db.execute(
+            text(
+                "SELECT partido_id, partido, votos FROM vw_resultados_partido "
+                "WHERE votacion_id = :id ORDER BY partido_id"
+            ),
+            {"id": votacion_id},
+        ).mappings().all()
 
-        # Conteo de votos directos a partido (sin candidato): otra query agregada
-        conteo_directo_por_partido = dict(
-            self.db.query(Voto.partido_id, func.count(Voto.id))
-            .filter(Voto.candidato_id.is_(None))
-            .group_by(Voto.partido_id)
-            .all()
-        )
+        candidatos = self.db.execute(
+            text(
+                "SELECT partido_id, candidato_id, candidato, numero, votos "
+                "FROM vw_resultados_candidato WHERE votacion_id = :id "
+                "ORDER BY partido_id, numero"
+            ),
+            {"id": votacion_id},
+        ).mappings().all()
 
         por_partido = []
-        total_votos = 0
-
-        for partido in partidos:
-            candidatos_resultado = []
-            votos_candidatos_partido = 0
-
-            for candidato in partido.candidatos:
-                votos_candidato = conteo_por_candidato.get(candidato.id, 0)
-                votos_candidatos_partido += votos_candidato
-                candidatos_resultado.append(
-                    {
-                        "candidato_id": candidato.id,
-                        "candidato_nombre": candidato.nombre,
-                        "numero": candidato.numero,
-                        "votos": votos_candidato,
-                    }
-                )
-
-            votos_directos = conteo_directo_por_partido.get(partido.id, 0)
-            votos_totales_partido = votos_candidatos_partido + votos_directos
-            total_votos += votos_totales_partido
-
+        for p in partidos:
+            detalle = [
+                {
+                    "candidato_id": c["candidato_id"],
+                    "candidato_nombre": c["candidato"],
+                    "numero": c["numero"],
+                    "votos": c["votos"],
+                }
+                for c in candidatos
+                if c["partido_id"] == p["partido_id"]
+            ]
+            votos_candidatos = sum(c["votos"] for c in detalle)
             por_partido.append(
                 {
-                    "partido_id": partido.id,
-                    "partido_nombre": partido.nombre,
-                    "votos_totales": votos_totales_partido,
-                    "votos_directos_partido": votos_directos,
-                    "candidatos": candidatos_resultado,
+                    "partido_id": p["partido_id"],
+                    "partido_nombre": p["partido"],
+                    "votos_totales": p["votos"],
+                    "votos_directos_partido": p["votos"] - votos_candidatos,
+                    "candidatos": detalle,
                 }
             )
 
-        return {"total_votos": total_votos, "por_partido": por_partido}
+        return {
+            "votacion_id": votacion.id,
+            "votacion": votacion.nombre,
+            "estado": votacion.estado,
+            "total_votos": sum(p["votos_totales"] for p in por_partido),
+            "por_partido": por_partido,
+        }

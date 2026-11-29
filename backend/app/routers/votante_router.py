@@ -14,6 +14,7 @@ router = APIRouter()
 # ni GET /votantes/{cedula}. La tabla Votante nunca se lista completa
 # vía API: eso comprometería el secreto del voto al permitir construir
 # el padrón completo de quién ha votado. Ver docs/decisiones_diseno.md.
+# El padrón lo registra el administrador en POST /votaciones/{id}/votantes.
 
 
 @router.post("/verificar", response_model=VotanteVerificarResponse)
@@ -21,5 +22,5 @@ def verificar_cedula(
     datos: VotanteVerificarRequest,
     service: VotanteService = Depends(get_votante_service),
 ):
-    puede_votar, mensaje = service.verificar(datos.cedula)
+    puede_votar, mensaje = service.verificar(datos.votacion_id, datos.cedula)
     return VotanteVerificarResponse(puede_votar=puede_votar, mensaje=mensaje)

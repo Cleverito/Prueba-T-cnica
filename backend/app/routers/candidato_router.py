@@ -12,8 +12,12 @@ router = APIRouter()
 
 
 @router.get("", response_model=list[CandidatoResponse])
-def listar_candidatos(service: CandidatoService = Depends(get_candidato_service)):
-    return service.listar_todos()
+def listar_candidatos(
+    votacion_id: int | None = None,
+    service: CandidatoService = Depends(get_candidato_service),
+):
+    """Lista los candidatos; con ?votacion_id= solo los de esa votación."""
+    return service.listar(votacion_id)
 
 
 @router.get("/{candidato_id}", response_model=CandidatoResponse)
@@ -28,7 +32,10 @@ def crear_candidato(
     datos: CandidatoCreate, service: CandidatoService = Depends(get_candidato_service)
 ):
     return service.crear(
-        nombre=datos.nombre, numero=datos.numero, partido_id=datos.partido_id
+        votacion_id=datos.votacion_id,
+        partido_id=datos.partido_id,
+        numero=datos.numero,
+        nombre=datos.nombre,
     )
 
 
@@ -40,9 +47,9 @@ def actualizar_candidato(
 ):
     return service.actualizar(
         candidato_id,
-        nombre=datos.nombre,
-        numero=datos.numero,
         partido_id=datos.partido_id,
+        numero=datos.numero,
+        nombre=datos.nombre,
     )
 
 

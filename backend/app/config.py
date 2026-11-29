@@ -5,13 +5,11 @@ class Settings(BaseSettings):
     # Base de datos
     database_url: str
 
-    # Tiempo límite de votación (pendiente de definir, configurable vía .env)
-    tiempo_limite_voto_minutos: int = 5
-
     # Entorno de ejecución
     environment: str = "development"
 
-    model_config = SettingsConfigDict(env_file=".env", case_sensitive=False)
+    # extra="ignore": el .env compartido trae variables de Docker y del frontend.
+    model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
 
 
 # Instancia única compartida en toda la aplicación

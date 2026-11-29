@@ -8,9 +8,9 @@ intenta el INSERT y deja que la capa de Service interprete el resultado.
 """
 
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import IntegrityError
 
 from app.models.partido import Partido
+from app.models.inscripcion import Inscripcion
 
 
 class PartidoRepository:
@@ -45,31 +45,19 @@ class PartidoRepository:
         self.db.refresh(partido)
         return partido
 
-    def tiene_candidatos(self, partido_id: int) -> bool:
+    def esta_inscrito(self, partido_id: int) -> bool:
         """
-        Verifica si el partido tiene candidatos asociados, ANTES de
-        intentar borrar. Esto permite que el Service lance una excepción
-        de dominio clara (OperacionNoPermitida) en vez de depender de
-        que PostgreSQL rechace el DELETE con un error críptico de FK.
+        Verifica si el partido está inscrito en alguna votación ANTES de
+        intentar borrar. Así el Service lanza una excepción de dominio clara
+        en vez de depender del error de fk_inscripcion_partido (RESTRICT).
         """
-        from app.models.candidato import Candidato
         return (
-            self.db.query(Candidato)
-            .filter(Candidato.partido_id == partido_id)
+            self.db.query(Inscripcion)
+            .filter(Inscripcion.partido_id == partido_id)
             .first()
             is not None
         )
 
     def eliminar(self, partido: Partido) -> None:
-        """
-        Elimina el partido. Si por alguna razón el chequeo previo
-        (tiene_candidatos) no se hizo y la BD rechaza el DELETE por la
-        restricción ON DELETE RESTRICT, propaga IntegrityError para que
-        el Service la traduzca a OperacionNoPermitida igualmente.
-        """
         self.db.delete(partido)
-        try:
-            self.db.commit()
-        except IntegrityError:
-            self.db.rollback()
-            raise
+        self.db.commit()

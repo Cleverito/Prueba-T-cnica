@@ -14,8 +14,12 @@ router = APIRouter()
 
 
 @router.get("", response_model=list[VotoResponse])
-def listar_votos(service: VotoService = Depends(get_voto_service)):
-    return service.listar_todos()
+def listar_votos(
+    votacion_id: int | None = None,
+    service: VotoService = Depends(get_voto_service),
+):
+    """Lista los votos; con ?votacion_id= solo los de esa votación."""
+    return service.listar(votacion_id)
 
 
 @router.get("/{voto_id}", response_model=VotoResponse)
@@ -37,6 +41,7 @@ def registrar_voto(
     """
     return service.registrar_voto(
         cedula=cedula,
+        votacion_id=datos.votacion_id,
         candidato_id=datos.candidato_id,
         partido_id=datos.partido_id,
     )

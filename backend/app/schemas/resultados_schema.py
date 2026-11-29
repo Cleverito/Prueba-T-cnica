@@ -5,7 +5,7 @@ class ResultadoCandidato(BaseModel):
     """Conteo de votos de un candidato dentro de un partido."""
     candidato_id: int
     candidato_nombre: str
-    numero: str
+    numero: int
     votos: int
 
 
@@ -22,6 +22,9 @@ class ResultadoPartido(BaseModel):
 
 
 class ResultadosResponse(BaseModel):
-    """Respuesta completa del endpoint GET /resultados."""
+    """Respuesta completa del endpoint GET /resultados?votacion_id=..."""
+    votacion_id: int
+    votacion: str
+    estado: str
     total_votos: int
     por_partido: list[ResultadoPartido]

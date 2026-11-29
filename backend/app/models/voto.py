@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, DateTime, func
+from sqlalchemy import Integer, DateTime, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -8,45 +8,42 @@ from app.database import Base
 
 class Voto(Base):
     """
-    Representa un voto emitido, ya sea hacia un candidato específico
-    o directamente hacia un partido (voto en blanco/por lista).
+    Voto emitido en una votación, a un candidato o directamente a un partido.
 
-    Reglas de negocio asociadas (ver docs/decisiones_diseno.md):
-    - candidato_id es OPCIONAL: permite votos directos a partido.
-    - partido_id es SIEMPRE obligatorio, incluso si hay candidato.
-    - Si hay candidato, partido_id DEBE coincidir con el partido real
-      del candidato. Esta regla NO se valida aquí a nivel de esquema:
-      se garantiza en la capa de Service (VotoService), que deriva
-      partido_id automáticamente a partir del candidato en vez de
-      confiar en lo que envíe el cliente.
-    - Un voto es INMUTABLE: no existen endpoints PUT/DELETE para esta
-      entidad. Por integridad electoral, un voto no se edita ni se borra
-      una vez registrado.
-    - NO existe relación alguna con la tabla Votante. Esta ausencia es
-      intencional: garantiza el secreto del voto (ver Votante).
+    Restricciones (database/01_ddl.sql):
+    - fk_voto_inscripcion: (votacion_id, partido_id) debe existir en
+      inscripcion: no se puede votar por un partido no inscrito.
+    - fk_voto_candidato: si hay candidato, (candidato_id, votacion_id,
+      partido_id) debe existir en candidato. La base de datos garantiza que
+      el candidato votado es del partido y de la votación del voto.
+    - Ambas FK son ON DELETE RESTRICT: nada que tenga votos puede borrarse.
+
+    Reglas que se aplican en el backend (VotoService):
+    - El partido se deriva del candidato; el cliente no lo envía.
+    - Un voto es INMUTABLE: no existen endpoints PUT/DELETE.
+    - NO existe relación alguna con la tabla Votante (secreto del voto).
     """
 
-    __tablename__ = "votos"
+    __tablename__ = "voto"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-
-    candidato_id: Mapped[int | None] = mapped_column(
-        ForeignKey("candidatos.id", ondelete="RESTRICT"),
-        nullable=True,
-    )
-    partido_id: Mapped[int] = mapped_column(
-        ForeignKey("partidos.id", ondelete="RESTRICT"),
-        nullable=False,
+    votacion_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    partido_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    candidato_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fecha_hora: Mapped[datetime] = mapped_column(
+        DateTime, nullable=False, server_default=func.now()
     )
 
-    hora_voto: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        server_default=func.now(),
+    candidato: Mapped["Candidato | None"] = relationship(
+        primaryjoin="Candidato.id == foreign(Voto.candidato_id)",
+        viewonly=True,
+        lazy="joined",
     )
-
-    candidato: Mapped["Candidato"] = relationship(back_populates="votos")
-    partido: Mapped["Partido"] = relationship()
+    partido: Mapped["Partido"] = relationship(
+        primaryjoin="Partido.id == foreign(Voto.partido_id)",
+        viewonly=True,
+        lazy="joined",
+    )
 
     def __repr__(self) -> str:
-        return f"<Voto id={self.id} candidato_id={self.candidato_id} partido_id={self.partido_id}>"
+        return f"<Voto id={self.id} votacion_id={self.votacion_id} partido_id={self.partido_id}>"

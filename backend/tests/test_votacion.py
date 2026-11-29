@@ -1,0 +1,163 @@
+"""
+Tests de Votación: ciclo de estados (RN-03, RN-04), qué se puede cambiar en
+cada estado, inscripción de partidos, padrón y participación.
+"""
+
+from tests.utils import (
+    CEDULA_1,
+    CEDULA_2,
+    crear_votacion,
+    cambiar_estado,
+    crear_partido,
+    crear_candidato,
+    inscribir,
+    habilitar,
+    escenario_abierto,
+    votar,
+)
+
+
+def test_crear_votacion_nace_en_borrador(client):
+    r = client.post(
+        "/votaciones",
+        json={"nombre": "Consejo 2026", "fecha_inicio": "2026-12-01T08:00:00",
+              "fecha_cierre": "2026-12-01T16:00:00"},
+    )
+    assert r.status_code == 201
+    assert r.json()["estado"] == "borrador"
+
+
+def test_crear_votacion_con_cierre_antes_del_inicio_falla(client):
+    r = client.post(
+        "/votaciones",
+        json={"nombre": "Consejo 2026", "fecha_inicio": "2026-12-01T16:00:00",
+              "fecha_cierre": "2026-12-01T08:00:00"},
+    )
+    assert r.status_code == 422
+
+
+def test_nombre_de_votacion_duplicado_falla(client):
+    crear_votacion(client, "Consejo 2026")
+    r = client.post(
+        "/votaciones",
+        json={"nombre": "Consejo 2026", "fecha_inicio": "2026-12-01T08:00:00",
+              "fecha_cierre": "2026-12-01T16:00:00"},
+    )
+    assert r.status_code == 409
+    assert r.json()["error"]["codigo"] == "RECURSO_DUPLICADO"
+
+
+def test_transiciones_validas_borrador_abierta_cerrada(client):
+    votacion = crear_votacion(client)
+    assert cambiar_estado(client, votacion["id"], "abierta")["estado"] == "abierta"
+    assert cambiar_estado(client, votacion["id"], "cerrada")["estado"] == "cerrada"
+
+
+def test_no_se_salta_ni_se_retrocede_de_estado(client):
+    """RN-04: borrador no pasa directo a cerrada y una votación cerrada no se reabre."""
+    votacion = crear_votacion(client)
+    r = client.patch(f"/votaciones/{votacion['id']}/estado", json={"estado": "cerrada"})
+    assert r.status_code == 409
+
+    cambiar_estado(client, votacion["id"], "abierta")
+    cambiar_estado(client, votacion["id"], "cerrada")
+    r = client.patch(f"/votaciones/{votacion['id']}/estado", json={"estado": "abierta"})
+    assert r.status_code == 409
+    assert r.json()["error"]["codigo"] == "OPERACION_NO_PERMITIDA"
+
+
+def test_votacion_abierta_no_se_modifica_ni_se_elimina(client):
+    votacion = crear_votacion(client, estado="abierta")
+
+    r_put = client.put(
+        f"/votaciones/{votacion['id']}",
+        json={"nombre": "Otro nombre", "fecha_inicio": "2026-12-01T08:00:00",
+              "fecha_cierre": "2026-12-01T16:00:00"},
+    )
+    r_del = client.delete(f"/votaciones/{votacion['id']}")
+    assert r_put.status_code == 409
+    assert r_del.status_code == 409
+
+
+def test_eliminar_votacion_en_borrador_borra_en_cascada(client):
+    """
+    ON DELETE CASCADE: al borrar la votación salen sus inscripciones,
+    candidatos y padrón; el partido sigue existiendo.
+    """
+    votacion = crear_votacion(client)
+    partido = crear_partido(client, votacion_id=votacion["id"])
+    crear_candidato(client, votacion["id"], partido["id"])
+    habilitar(client, votacion["id"], CEDULA_1)
+
+    r = client.delete(f"/votaciones/{votacion['id']}")
+    assert r.status_code == 200
+    assert client.get("/candidatos").json() == []
+    assert client.get(f"/partidos/{partido['id']}").status_code == 200
+
+
+def test_inscribir_partido_dos_veces_falla(client):
+    votacion = crear_votacion(client)
+    partido = crear_partido(client, votacion_id=votacion["id"])
+
+    r = inscribir(client, votacion["id"], partido["id"])
+    assert r.status_code == 409
+
+
+def test_no_se_inscriben_partidos_con_la_votacion_abierta(client):
+    votacion = crear_votacion(client, estado="abierta")
+    partido = crear_partido(client)
+
+    r = inscribir(client, votacion["id"], partido["id"])
+    assert r.status_code == 409
+
+
+def test_listar_partidos_inscritos(client):
+    votacion = crear_votacion(client)
+    crear_partido(client, "Partido Verde", votacion_id=votacion["id"])
+    crear_partido(client, "Partido Azul")  # no inscrito
+
+    r = client.get(f"/votaciones/{votacion['id']}/partidos")
+    assert r.status_code == 200
+    assert [i["partido"]["nombre"] for i in r.json()] == ["Partido Verde"]
+
+
+def test_registrar_votantes_en_el_padron(client):
+    """RF-08 / pk_votante: una cédula una vez por votación, pero en varias votaciones."""
+    v1 = crear_votacion(client, "Votación 1")
+    v2 = crear_votacion(client, "Votación 2")
+
+    assert habilitar(client, v1["id"], CEDULA_1).status_code == 201
+    assert habilitar(client, v1["id"], CEDULA_1).status_code == 409
+    assert habilitar(client, v2["id"], CEDULA_1).status_code == 201
+
+
+def test_cedula_con_formato_invalido_falla(client):
+    """Misma regla que chk_votante_cedula: solo dígitos, de 6 a 10."""
+    votacion = crear_votacion(client)
+    assert habilitar(client, votacion["id"], "12AB").status_code == 422
+    assert habilitar(client, votacion["id"], "123").status_code == 422
+
+
+def test_participacion_solo_entrega_conteos(client):
+    """RF-15: participación sin cédulas (vista vw_participacion)."""
+    votacion, partido, _ = escenario_abierto(client, cedulas=(CEDULA_1, CEDULA_2))
+    votar(client, votacion["id"], CEDULA_1, partido_id=partido["id"])
+
+    r = client.get(f"/votaciones/{votacion['id']}/participacion")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["habilitados"] == 2
+    assert data["votaron"] == 1
+    assert data["votos_emitidos"] == 1
+    assert data["porcentaje"] == 50.0
+    assert CEDULA_1 not in str(data)
+
+
+def test_no_existe_endpoint_para_listar_el_padron():
+    """Verificación estructural: no hay GET que devuelva las cédulas de una votación."""
+    from app.routers.votacion_router import router
+
+    rutas_get = {
+        route.path for route in router.routes if "GET" in route.methods
+    }
+    assert "/{votacion_id}/votantes" not in rutas_get

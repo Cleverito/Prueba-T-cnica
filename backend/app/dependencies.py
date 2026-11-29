@@ -15,12 +15,14 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.repositories import (
+    VotacionRepository,
     PartidoRepository,
     CandidatoRepository,
     VotoRepository,
     VotanteRepository,
 )
 from app.services import (
+    VotacionService,
     PartidoService,
     CandidatoService,
     VotoService,
@@ -29,26 +31,30 @@ from app.services import (
 )
 
 
+def get_votacion_service(db: Session = Depends(get_db)) -> VotacionService:
+    return VotacionService(VotacionRepository(db), PartidoRepository(db), VotanteRepository(db))
+
+
 def get_partido_service(db: Session = Depends(get_db)) -> PartidoService:
     return PartidoService(PartidoRepository(db))
 
 
 def get_candidato_service(db: Session = Depends(get_db)) -> CandidatoService:
-    return CandidatoService(CandidatoRepository(db), PartidoRepository(db))
+    return CandidatoService(CandidatoRepository(db), VotacionRepository(db))
 
 
 def get_votante_service(db: Session = Depends(get_db)) -> VotanteService:
-    return VotanteService(VotanteRepository(db))
+    return VotanteService(VotanteRepository(db), VotacionRepository(db))
 
 
 def get_voto_service(db: Session = Depends(get_db)) -> VotoService:
-    votante_service = VotanteService(VotanteRepository(db))
     return VotoService(
         db=db,
         repository=VotoRepository(db),
         candidato_repository=CandidatoRepository(db),
         partido_repository=PartidoRepository(db),
-        votante_service=votante_service,
+        votacion_repository=VotacionRepository(db),
+        votante_service=VotanteService(VotanteRepository(db), VotacionRepository(db)),
     )
 
 

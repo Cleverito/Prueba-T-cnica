@@ -1,11 +1,9 @@
 """
-Repository de Votante.
+Repository de Votante (padrón de cada votación).
 
-Responsabilidad única: leer y escribir el estado de los votantes.
 IMPORTANTE: este repository nunca debe usarse para listar cédulas
-(no existe un método listar_todos intencionalmente). Cualquier consulta
-aquí es puntual, por cédula específica, nunca un volcado completo de
-la tabla — eso reforzaría el riesgo de exponer el padrón completo.
+(no existe un método listar intencionalmente). Cualquier consulta aquí
+es puntual, por votación y cédula, nunca un volcado del padrón.
 """
 
 from sqlalchemy.orm import Session
@@ -17,11 +15,26 @@ class VotanteRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def obtener_por_cedula(self, cedula: str) -> Votante | None:
-        return self.db.query(Votante).filter(Votante.cedula == cedula).first()
+    def obtener(self, votacion_id: int, cedula: str) -> Votante | None:
+        return self.db.get(Votante, (votacion_id, cedula))
 
-    def crear(self, cedula: str) -> Votante:
-        votante = Votante(cedula=cedula, estado=EstadoVotante.PENDIENTE)
+    def obtener_para_votar(self, votacion_id: int, cedula: str) -> Votante | None:
+        """
+        Igual que obtener(), pero bloquea la fila (SELECT ... FOR UPDATE)
+        hasta que termine la transacción del voto. Si llegan dos solicitudes
+        simultáneas con la misma cédula, la segunda espera; cuando la primera
+        confirma, la segunda lee el estado 'voto' y es rechazada.
+        """
+        return (
+            self.db.query(Votante)
+            .filter(Votante.votacion_id == votacion_id, Votante.cedula == cedula)
+            .with_for_update()
+            .populate_existing()
+            .first()
+        )
+
+    def crear(self, votacion_id: int, cedula: str) -> Votante:
+        votante = Votante(votacion_id=votacion_id, cedula=cedula, estado=EstadoVotante.PENDIENTE)
         self.db.add(votante)
         self.db.commit()
         self.db.refresh(votante)

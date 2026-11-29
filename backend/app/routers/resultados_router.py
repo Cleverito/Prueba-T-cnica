@@ -9,6 +9,8 @@ router = APIRouter()
 
 @router.get("", response_model=ResultadosResponse)
 def obtener_resultados(
+    votacion_id: int,
     service: ResultadosService = Depends(get_resultados_service),
 ):
-    return service.calcular()
+    """Resultados por partido y candidato de una votación (?votacion_id=)."""
+    return service.calcular(votacion_id)

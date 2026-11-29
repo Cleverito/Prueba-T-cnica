@@ -1,17 +1,17 @@
-from contextlib import asynccontextmanager
-
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.database import engine, Base
 
-# Importar todos los modelos para que SQLAlchemy los registre antes de crear tablas
-from app.models import partido, candidato, voto, votante  # noqa: F401
+# Importar el paquete de modelos registra las 8 tablas en SQLAlchemy.
+# Las tablas NO se crean desde aquí: la estructura vive en database/*.sql
+# (fuente de verdad), que Docker carga al crear la base.
+from app import models  # noqa: F401
 
 # Importar routers
 from app.routers import (
+    votacion_router,
     partido_router,
     candidato_router,
     voto_router,
@@ -23,22 +23,13 @@ from app.routers import (
 from app.exceptions.exception_handlers import registrar_handlers
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Código de inicio (antes reemplazaba a @app.on_event("startup"))
-    Base.metadata.create_all(bind=engine)
-    yield
-    # Código de cierre (si se necesitara liberar recursos al apagar)
-
-
 # ─────────────────────────────────────────
 # Instancia principal de la aplicación
 # ─────────────────────────────────────────
 app = FastAPI(
     title="Sistema Electoral",
     description="API REST para registro y consulta de información electoral.",
-    version="1.0.0",
-    lifespan=lifespan,
+    version="2.0.0",
     # Swagger UI disponible en /docs, ReDoc en /redoc
 )
 
@@ -64,7 +55,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=True,
-allow_methods=["*"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
 
@@ -84,6 +75,7 @@ registrar_handlers(app)
 # ─────────────────────────────────────────
 # Routers
 # ─────────────────────────────────────────
+app.include_router(votacion_router.router, prefix="/votaciones", tags=["Votaciones"])
 app.include_router(partido_router.router, prefix="/partidos", tags=["Partidos"])
 app.include_router(candidato_router.router, prefix="/candidatos", tags=["Candidatos"])
 app.include_router(voto_router.router, prefix="/votos", tags=["Votos"])

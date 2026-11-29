@@ -50,11 +50,13 @@ class PartidoService:
     def eliminar(self, partido_id: int) -> None:
         partido = self.obtener_por_id(partido_id)
 
-        if self.repository.tiene_candidatos(partido_id):
+        # Un partido con candidatos siempre está inscrito, así que esta
+        # comprobación también cubre la regla anterior (RN-16).
+        if self.repository.esta_inscrito(partido_id):
             raise OperacionNoPermitida(
                 mensaje=(
                     f"No se puede eliminar el partido '{partido.nombre}' "
-                    "porque tiene candidatos asociados"
+                    "porque está inscrito en al menos una votación"
                 ),
                 detalles={"partido_id": partido_id, "partido_nombre": partido.nombre},
             )

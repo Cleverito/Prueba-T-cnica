@@ -20,6 +20,7 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError
 
 from app.exceptions.dominio_exceptions import (
     ErrorDominio,
@@ -55,6 +56,18 @@ def _construir_respuesta_error(codigo: str, mensaje: str, detalles: dict) -> dic
     }
 
 
+# Errores de integridad que rechaza la propia base de datos (database/01_ddl.sql),
+# identificados por su código SQLSTATE. Normalmente los Services los evitan
+# antes de escribir; si alguno llega hasta PostgreSQL (por ejemplo, dos
+# solicitudes simultáneas), se responde con un error claro en vez de un 500.
+_MAPEO_INTEGRIDAD = {
+    "23505": (409, "RECURSO_DUPLICADO", "El dato ya existe (restricción UNIQUE o PRIMARY KEY)"),
+    "23503": (409, "OPERACION_NO_PERMITIDA", "La operación viola una clave foránea"),
+    "23514": (400, "VALIDACION_FALLIDA", "El dato no cumple una restricción CHECK"),
+    "23502": (400, "VALIDACION_FALLIDA", "Falta un dato obligatorio (NOT NULL)"),
+}
+
+
 def registrar_handlers(app: FastAPI) -> None:
     """
     Registra en la aplicación FastAPI los manejadores de excepciones.
@@ -67,6 +80,22 @@ def registrar_handlers(app: FastAPI) -> None:
         return JSONResponse(
             status_code=status_code,
             content=_construir_respuesta_error(exc.codigo, exc.mensaje, exc.detalles),
+        )
+
+    @app.exception_handler(IntegrityError)
+    async def manejar_error_integridad(request: Request, exc: IntegrityError):
+        original = exc.orig
+        sqlstate = getattr(original, "pgcode", None)
+        status_code, codigo, mensaje = _MAPEO_INTEGRIDAD.get(
+            sqlstate, (409, "OPERACION_NO_PERMITIDA", "La base de datos rechazó la operación")
+        )
+        diag = getattr(original, "diag", None)
+        restriccion = getattr(diag, "constraint_name", None)
+        return JSONResponse(
+            status_code=status_code,
+            content=_construir_respuesta_error(
+                codigo, mensaje, {"restriccion": restriccion} if restriccion else {}
+            ),
         )
 
     @app.exception_handler(Exception)

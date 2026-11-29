@@ -18,7 +18,9 @@ class VotoCreate(BaseModel):
     - Si el voto es directo a un partido (sin candidato): enviar
       partido_id, y dejar candidato_id en None.
     - Enviar ambos, o ninguno, es un error de validación (ver más abajo).
+    - votacion_id es obligatorio: cada voto pertenece a una votación.
     """
+    votacion_id: int
     candidato_id: int | None = Field(default=None)
     partido_id: int | None = Field(default=None)
 
@@ -52,8 +54,9 @@ class VotoResponse(BaseModel):
     en el modelo de datos, por diseño, para preservar el secreto del voto.
     """
     id: int
+    votacion_id: int
     candidato: CandidatoResponse | None = None
     partido: PartidoResponse
-    hora_voto: datetime
+    fecha_hora: datetime
 
     model_config = ConfigDict(from_attributes=True)

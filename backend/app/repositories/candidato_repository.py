@@ -4,79 +4,62 @@ Repository de Candidato.
 Responsabilidad única: leer y escribir candidatos en la base de datos.
 """
 
-from sqlalchemy.orm import Session, joinedload
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.models.candidato import Candidato
+from app.models.voto import Voto
 
 
 class CandidatoRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def listar_todos(self) -> list[Candidato]:
-        # joinedload precarga el Partido relacionado en la misma query
-        # (evita el problema N+1: una query por candidato para traer su partido)
-        return (
-            self.db.query(Candidato)
-            .options(joinedload(Candidato.partido))
-            .order_by(Candidato.id)
-            .all()
-        )
+    def listar(self, votacion_id: int | None = None) -> list[Candidato]:
+        # El partido se carga en la misma consulta (lazy="joined" en el modelo),
+        # así se evita una consulta extra por candidato (problema N+1).
+        consulta = self.db.query(Candidato)
+        if votacion_id is not None:
+            consulta = consulta.filter(Candidato.votacion_id == votacion_id)
+        return consulta.order_by(Candidato.votacion_id, Candidato.partido_id, Candidato.numero).all()
 
     def obtener_por_id(self, candidato_id: int) -> Candidato | None:
+        return self.db.query(Candidato).filter(Candidato.id == candidato_id).first()
+
+    def obtener_por_numero(self, votacion_id: int, partido_id: int, numero: int) -> Candidato | None:
+        """Usado para validar uq_candidato_numero antes de escribir."""
         return (
             self.db.query(Candidato)
-            .options(joinedload(Candidato.partido))
-            .filter(Candidato.id == candidato_id)
+            .filter(
+                Candidato.votacion_id == votacion_id,
+                Candidato.partido_id == partido_id,
+                Candidato.numero == numero,
+            )
             .first()
         )
 
-    def existe_numero_en_partido(self, partido_id: int, numero: str) -> bool:
-        return (
-            self.db.query(Candidato)
-            .filter(Candidato.partido_id == partido_id, Candidato.numero == numero)
-            .first()
-            is not None
+    def crear(self, votacion_id: int, partido_id: int, numero: int, nombre: str) -> Candidato:
+        candidato = Candidato(
+            votacion_id=votacion_id, partido_id=partido_id, numero=numero, nombre=nombre
         )
-
-    def obtener_por_partido_y_numero(self, partido_id: int, numero: str) -> Candidato | None:
-        """Usado al validar unicidad compuesta, para excluir el propio id en updates."""
-        return (
-            self.db.query(Candidato)
-            .filter(Candidato.partido_id == partido_id, Candidato.numero == numero)
-            .first()
-        )
-
-    def crear(self, nombre: str, numero: str, partido_id: int) -> Candidato:
-        candidato = Candidato(nombre=nombre, numero=numero, partido_id=partido_id)
         self.db.add(candidato)
         self.db.commit()
-        self.db.refresh(candidato)
-        return candidato
+        return self.obtener_por_id(candidato.id)
 
-    def actualizar(
-        self, candidato: Candidato, nombre: str, numero: str, partido_id: int
-    ) -> Candidato:
-        candidato.nombre = nombre
-        candidato.numero = numero
+    def actualizar(self, candidato: Candidato, partido_id: int, numero: int, nombre: str) -> Candidato:
         candidato.partido_id = partido_id
+        candidato.numero = numero
+        candidato.nombre = nombre
         self.db.commit()
-        self.db.refresh(candidato)
-        return candidato
+        self.db.expire(candidato)
+        return self.obtener_por_id(candidato.id)
 
     def tiene_votos(self, candidato_id: int) -> bool:
         """Verifica si el candidato tiene votos asociados, antes de borrar."""
-        from app.models.voto import Voto
         return (
-            self.db.query(Voto).filter(Voto.candidato_id == candidato_id).first()
+            self.db.query(Voto.id).filter(Voto.candidato_id == candidato_id).first()
             is not None
         )
 
     def eliminar(self, candidato: Candidato) -> None:
         self.db.delete(candidato)
-        try:
-            self.db.commit()
-        except IntegrityError:
-            self.db.rollback()
-            raise
+        self.db.commit()
