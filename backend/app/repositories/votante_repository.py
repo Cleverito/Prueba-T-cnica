@@ -36,7 +36,7 @@ class VotanteRepository:
     def crear(self, votacion_id: int, cedula: str) -> Votante:
         votante = Votante(votacion_id=votacion_id, cedula=cedula, estado=EstadoVotante.PENDIENTE)
         self.db.add(votante)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(votante)
         return votante
 

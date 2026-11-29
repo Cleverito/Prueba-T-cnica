@@ -3,6 +3,8 @@ import uuid
 
 from fastapi import APIRouter, Depends, UploadFile, File
 
+from app.auth import requiere_admin, requiere_usuario
+from app.models.usuario import Usuario
 from app.services.partido_service import PartidoService
 from app.dependencies import get_partido_service
 from app.schemas.partido_schema import PartidoCreate, PartidoUpdate, PartidoResponse
@@ -12,13 +14,15 @@ router = APIRouter()
 LOGOS_DIR = "static/logos"
 EXTENSIONES_PERMITIDAS = {".png", ".jpg", ".jpeg", ".svg", ".webp"}
 
+LECTURA = [Depends(requiere_usuario)]
 
-@router.get("", response_model=list[PartidoResponse])
+
+@router.get("", response_model=list[PartidoResponse], dependencies=LECTURA)
 def listar_partidos(service: PartidoService = Depends(get_partido_service)):
     return service.listar_todos()
 
 
-@router.get("/{partido_id}", response_model=PartidoResponse)
+@router.get("/{partido_id}", response_model=PartidoResponse, dependencies=LECTURA)
 def obtener_partido(
     partido_id: int, service: PartidoService = Depends(get_partido_service)
 ):
@@ -29,25 +33,30 @@ def obtener_partido(
 
 @router.post("", response_model=PartidoResponse, status_code=201)
 def crear_partido(
-    datos: PartidoCreate, service: PartidoService = Depends(get_partido_service)
+    datos: PartidoCreate,
+    admin: Usuario = Depends(requiere_admin),
+    service: PartidoService = Depends(get_partido_service),
 ):
-    return service.crear(nombre=datos.nombre)
+    return service.crear(nombre=datos.nombre, usuario_id=admin.id)
 
 
 @router.put("/{partido_id}", response_model=PartidoResponse)
 def actualizar_partido(
     partido_id: int,
     datos: PartidoUpdate,
+    admin: Usuario = Depends(requiere_admin),
     service: PartidoService = Depends(get_partido_service),
 ):
-    return service.actualizar(partido_id, nombre=datos.nombre)
+    return service.actualizar(partido_id, nombre=datos.nombre, usuario_id=admin.id)
 
 
 @router.delete("/{partido_id}", status_code=200)
 def eliminar_partido(
-    partido_id: int, service: PartidoService = Depends(get_partido_service)
+    partido_id: int,
+    admin: Usuario = Depends(requiere_admin),
+    service: PartidoService = Depends(get_partido_service),
 ):
-    service.eliminar(partido_id)
+    service.eliminar(partido_id, usuario_id=admin.id)
     return {"mensaje": "Partido eliminado correctamente"}
 
 
@@ -55,6 +64,7 @@ def eliminar_partido(
 async def actualizar_logo(
     partido_id: int,
     archivo: UploadFile = File(...),
+    admin: Usuario = Depends(requiere_admin),
     service: PartidoService = Depends(get_partido_service),
 ):
     """
@@ -83,4 +93,4 @@ async def actualizar_logo(
         f.write(contenido)
 
     logo_url = f"/static/logos/{nombre_archivo}"
-    return service.actualizar_logo(partido_id, logo_url=logo_url)
+    return service.actualizar_logo(partido_id, logo_url=logo_url, usuario_id=admin.id)

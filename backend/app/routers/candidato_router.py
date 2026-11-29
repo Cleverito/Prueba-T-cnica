@@ -1,5 +1,7 @@
 from fastapi import APIRouter, Depends
 
+from app.auth import requiere_admin, requiere_usuario
+from app.models.usuario import Usuario
 from app.services.candidato_service import CandidatoService
 from app.dependencies import get_candidato_service
 from app.schemas.candidato_schema import (
@@ -10,8 +12,10 @@ from app.schemas.candidato_schema import (
 
 router = APIRouter()
 
+LECTURA = [Depends(requiere_usuario)]
 
-@router.get("", response_model=list[CandidatoResponse])
+
+@router.get("", response_model=list[CandidatoResponse], dependencies=LECTURA)
 def listar_candidatos(
     votacion_id: int | None = None,
     service: CandidatoService = Depends(get_candidato_service),
@@ -20,7 +24,7 @@ def listar_candidatos(
     return service.listar(votacion_id)
 
 
-@router.get("/{candidato_id}", response_model=CandidatoResponse)
+@router.get("/{candidato_id}", response_model=CandidatoResponse, dependencies=LECTURA)
 def obtener_candidato(
     candidato_id: int, service: CandidatoService = Depends(get_candidato_service)
 ):
@@ -29,13 +33,16 @@ def obtener_candidato(
 
 @router.post("", response_model=CandidatoResponse, status_code=201)
 def crear_candidato(
-    datos: CandidatoCreate, service: CandidatoService = Depends(get_candidato_service)
+    datos: CandidatoCreate,
+    admin: Usuario = Depends(requiere_admin),
+    service: CandidatoService = Depends(get_candidato_service),
 ):
     return service.crear(
         votacion_id=datos.votacion_id,
         partido_id=datos.partido_id,
         numero=datos.numero,
         nombre=datos.nombre,
+        usuario_id=admin.id,
     )
 
 
@@ -43,6 +50,7 @@ def crear_candidato(
 def actualizar_candidato(
     candidato_id: int,
     datos: CandidatoUpdate,
+    admin: Usuario = Depends(requiere_admin),
     service: CandidatoService = Depends(get_candidato_service),
 ):
     return service.actualizar(
@@ -50,12 +58,15 @@ def actualizar_candidato(
         partido_id=datos.partido_id,
         numero=datos.numero,
         nombre=datos.nombre,
+        usuario_id=admin.id,
     )
 
 
 @router.delete("/{candidato_id}", status_code=200)
 def eliminar_candidato(
-    candidato_id: int, service: CandidatoService = Depends(get_candidato_service)
+    candidato_id: int,
+    admin: Usuario = Depends(requiere_admin),
+    service: CandidatoService = Depends(get_candidato_service),
 ):
-    service.eliminar(candidato_id)
+    service.eliminar(candidato_id, admin.id)
     return {"mensaje": "Candidato eliminado correctamente"}

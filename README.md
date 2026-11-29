@@ -4,7 +4,7 @@ API REST para administrar varias votaciones independientes (multivotación): par
 
 Proyecto académico individual. Backend en FastAPI + PostgreSQL, frontend en React, contenedorizado con Docker para desarrollo local y desplegable en Railway para pruebas en vivo.
 
-> **Rama `proyecto-bases-de-datos`**: evolución del proyecto para el curso de Bases de datos (Universidad Distrital Francisco José de Caldas). Pasa de 4 a 8 tablas, con el esquema definido en scripts SQL (`database/`). Esta etapa cubre la base de datos y la API; **el frontend todavía usa la API anterior y se adapta en una etapa posterior**, junto con la autenticación (JWT, roles administrador y testigo) y la bitácora.
+> **Rama `proyecto-bases-de-datos`**: evolución del proyecto para el curso de Bases de datos (Universidad Distrital Francisco José de Caldas). Pasa de 4 a 8 tablas, con el esquema definido en scripts SQL (`database/`). Incluye la base de datos, la API, la autenticación con JWT (roles administrador y testigo) y la bitácora de auditoría; **el frontend todavía usa la API anterior y se adapta en una etapa posterior**, junto con la guía de flujo guiado del votante.
 
 ## Tabla de contenidos
 
@@ -36,8 +36,10 @@ La diferencia entre `main` y `feature/enunciado-base` es mínima y está concent
 - **Padrón por votación**: el administrador registra las cédulas habilitadas; cada cédula vota una sola vez por votación, incluso con solicitudes simultáneas (`SELECT ... FOR UPDATE`). No existe ninguna relación entre un votante y su voto.
 - **Integridad en la propia base de datos**: restricciones nombradas (`pk_`, `uq_`, `chk_`, `fk_`), FK con `ON DELETE`/`ON UPDATE` explícitos según la lógica de negocio, e índices sobre las FK.
 - **Resultados y participación desde vistas** de PostgreSQL.
+- **Autenticación JWT con roles**: el administrador gestiona todo; el testigo, con credenciales temporales, solo consulta (resultados únicamente de votaciones cerradas); el votante no tiene cuenta y solo ve el tarjetón, verifica su cédula y vota. Contraseñas con Argon2id.
+- **Bitácora de auditoría** de cada acción administrativa, escrita en la misma transacción que la acción, y **votos y bitácora inmutables** también en la base (triggers).
 - **Manejo de excepciones centralizado**, con formato de error consistente en toda la API, incluidas las violaciones de restricciones de la base.
-- **63 tests automatizados** contra PostgreSQL real: reglas de negocio, restricciones de la base, concurrencia y garantías estructurales de diseño.
+- **137 tests automatizados** contra PostgreSQL real: reglas de negocio, restricciones de la base, concurrencia y garantías estructurales de diseño.
 
 ## Stack tecnológico
 
@@ -73,7 +75,7 @@ Detalle completo en [`docs/api_specification.md`](docs/api_specification.md) y [
 
 ### Opción A: Docker (desarrollo local)
 
-Requisitos: Docker y Docker Compose instalados.
+Requisitos: Docker y Docker Compose instalados. En `.env` define `JWT_SECRET_KEY` con una clave propia (ver `.env.example`); la API no arranca sin ella.
 
 ```bash
 # 1. Clonar el repositorio
@@ -94,6 +96,16 @@ docker-compose down -v
 docker-compose up --build
 ```
 
+Antes de usar la API, crea el primer administrador (pide la contraseña sin mostrarla):
+
+```bash
+docker exec -it electoral_backend python -m app.crear_admin
+```
+
+Una vez levantado:
+- API y documentación interactiva (Swagger): http://localhost:8000/docs — usa el botón **Authorize** con el usuario y la contraseña del administrador
+- Verificación de estado: http://localhost:8000/health
+
 ### Migrar una base con datos de la versión anterior
 
 Para conservar los datos de una base creada con la rama `main` (por ejemplo, la de Railway), sácale primero una copia con `pg_dump` y luego ejecuta, en este orden:
@@ -105,10 +117,6 @@ psql "$DATABASE_URL" -f database/02_vistas.sql
 ```
 
 La migración agrupa los datos en una votación cerrada, conserva los id y deja las tablas antiguas en el esquema `respaldo_prueba_tecnica`. Si algún dato no cumple las restricciones nuevas, se detiene sin cambiar nada y explica cuál.
-
-Una vez levantado:
-- API y documentación interactiva (Swagger): http://localhost:8000/docs
-- Verificación de estado: http://localhost:8000/health
 
 ### Opción B: Demo desplegada en Railway
 
@@ -131,14 +139,18 @@ El frontend espera la API en la URL definida por `REACT_APP_API_URL` (ver `.env.
 
 | Recurso | Operaciones |
 |---|---|
+| `/auth` | `POST /token` (inicio de sesión), `GET /yo` |
+| `/usuarios` | Solo administrador: listar, crear testigos, cambiar vencimiento, revocar |
+| `/tarjeton` | GET público — votaciones abiertas con sus partidos y candidatos |
+| `/bitacora` | GET — registros de auditoría (administrador y testigo) |
 | `/votaciones` | GET, POST, PUT, DELETE; `PATCH /{id}/estado`; partidos inscritos en `/{id}/partidos`; padrón en `POST /{id}/votantes`; `GET /{id}/participacion` |
 | `/partidos` | GET, POST, PUT, DELETE (CRUD completo); `PATCH /{id}/logo` |
 | `/candidatos` | GET (filtrable por `votacion_id`), POST, PUT, DELETE |
-| `/votos` | GET, POST únicamente — **inmutable por diseño**, ver decisiones de diseño |
+| `/votos` | POST únicamente (público) — **inmutable y sin listado por diseño**, ver decisiones de diseño |
 | `/votantes/verificar` | POST — indica si una cédula puede votar en una votación; nunca expone el padrón |
 | `/resultados?votacion_id=` | GET — conteo de votos por partido y candidato de una votación |
 
-Especificación completa con status codes y formato de errores en [`docs/api_specification.md`](docs/api_specification.md).
+Las consultas requieren sesión de administrador o testigo y las escrituras, de administrador (salvo verificar la cédula y votar). Especificación completa con roles, status codes y formato de errores en [`docs/api_specification.md`](docs/api_specification.md).
 
 ## Tests
 
@@ -148,7 +160,7 @@ docker exec -it electoral_backend python3 -m pytest tests/ -v
 
 Los tests corren contra PostgreSQL real, en una base aparte (`TEST_DATABASE_URL`, que se crea si no existe y se vacía en cada caso), cargando los mismos `database/01_ddl.sql` y `02_vistas.sql`. Fuera de Docker, define `TEST_DATABASE_URL` apuntando a un PostgreSQL disponible.
 
-63 tests cubren reglas de negocio (estados de la votación, unicidad compuesta, derivación de partido, padrón y doble voto), restricciones aplicadas por la propia base (FK compuestas, CHECK, cascadas), una prueba de concurrencia de 50 solicitudes simultáneas con la misma cédula y garantías estructurales de diseño (ej. que el router de votos no registre `PUT`/`DELETE`).
+137 tests cubren reglas de negocio (estados de la votación, unicidad compuesta, derivación de partido, padrón y doble voto), restricciones aplicadas por la propia base (FK compuestas, CHECK, cascadas), una prueba de concurrencia de 50 solicitudes simultáneas con la misma cédula, la matriz de permisos por rol en todas las rutas, la bitácora y garantías estructurales de diseño (ej. que el router de votos no registre `PUT`/`DELETE`).
 
 ## Evidencia de funcionamiento
 

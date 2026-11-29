@@ -5,13 +5,18 @@ No corresponde a una tabla propia: lee las vistas vw_resultados_partido y
 vw_resultados_candidato (database/02_vistas.sql), que hacen el conteo con
 GROUP BY/COUNT dentro de PostgreSQL. Así el cálculo vive en un solo lugar
 y la API y las consultas del curso usan exactamente la misma definición.
+
+RF-14: el testigo solo ve los resultados de una votación cerrada; el
+administrador los ve en cualquier estado.
 """
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.models.usuario import Usuario, RolUsuario
+from app.models.votacion import EstadoVotacion
 from app.repositories.votacion_repository import VotacionRepository
-from app.exceptions.dominio_exceptions import RecursoNoEncontrado
+from app.exceptions.dominio_exceptions import RecursoNoEncontrado, AccesoDenegado
 
 
 class ResultadosService:
@@ -19,10 +24,14 @@ class ResultadosService:
         self.db = db
         self.votacion_repository = VotacionRepository(db)
 
-    def calcular(self, votacion_id: int) -> dict:
+    def calcular(self, votacion_id: int, usuario: Usuario) -> dict:
         votacion = self.votacion_repository.obtener_por_id(votacion_id)
         if votacion is None:
             raise RecursoNoEncontrado("Votación", votacion_id)
+        if usuario.rol == RolUsuario.TESTIGO and votacion.estado != EstadoVotacion.CERRADA:
+            raise AccesoDenegado(
+                f"Los resultados de '{votacion.nombre}' estarán disponibles cuando la votación se cierre"
+            )
 
         partidos = self.db.execute(
             text(

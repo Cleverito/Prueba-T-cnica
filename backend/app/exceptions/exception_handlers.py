@@ -29,6 +29,8 @@ from app.exceptions.dominio_exceptions import (
     ValidacionFallida,
     OperacionNoPermitida,
     VotanteNoHabilitado,
+    NoAutenticado,
+    AccesoDenegado,
 )
 
 logger = logging.getLogger("sistema_electoral")
@@ -43,6 +45,8 @@ _MAPEO_STATUS_CODE = {
     ValidacionFallida: 400,
     OperacionNoPermitida: 409,
     VotanteNoHabilitado: 403,
+    NoAutenticado: 401,
+    AccesoDenegado: 403,
 }
 
 
@@ -77,9 +81,12 @@ def registrar_handlers(app: FastAPI) -> None:
     @app.exception_handler(ErrorDominio)
     async def manejar_error_dominio(request: Request, exc: ErrorDominio):
         status_code = _MAPEO_STATUS_CODE.get(type(exc), 400)
+        # El estándar de OAuth2 pide indicar el esquema de autenticación en los 401.
+        headers = {"WWW-Authenticate": "Bearer"} if status_code == 401 else None
         return JSONResponse(
             status_code=status_code,
             content=_construir_respuesta_error(exc.codigo, exc.mensaje, exc.detalles),
+            headers=headers,
         )
 
     @app.exception_handler(IntegrityError)

@@ -129,33 +129,30 @@ def test_voto_fallido_no_marca_al_votante(client):
     assert r.status_code == 201
 
 
-def test_listar_votos_no_expone_cedula(client):
+def test_respuesta_del_voto_no_expone_cedula(anonimo, client):
     """
-    Garantía de secreto del voto: la respuesta de /votos nunca debe
+    Garantía de secreto del voto: la respuesta de POST /votos nunca debe
     contener ningún campo relacionado con la cédula del votante.
     """
     votacion, partido, _ = escenario_abierto(client)
-    votar(client, votacion["id"], CEDULA_2, partido_id=partido["id"])
 
-    r = client.get(f"/votos?votacion_id={votacion['id']}")
-    assert r.status_code == 200
-    assert len(r.json()) == 1
+    r = votar(anonimo, votacion["id"], CEDULA_2, partido_id=partido["id"])
+    assert r.status_code == 201
 
     cuerpo_completo = str(r.json())
     assert "cedula" not in cuerpo_completo.lower()
     assert CEDULA_2 not in cuerpo_completo
 
 
-def test_voto_no_tiene_endpoint_put_ni_delete():
+def test_voto_no_tiene_endpoint_put_ni_delete_ni_listado():
     """
-    Verificación estructural: el router de Voto no debe registrar
-    rutas PUT ni DELETE. Esto formaliza en código la decisión de diseño
-    de que un voto es inmutable.
+    Verificación estructural: el router de Voto solo registra POST.
+    Sin PUT/DELETE (un voto es inmutable) y sin GET (nadie consulta votos
+    individuales, solo resultados agregados).
     """
     from app.routers.voto_router import router
 
     metodos_registrados = {
         metodo for route in router.routes for metodo in route.methods
     }
-    assert "PUT" not in metodos_registrados
-    assert "DELETE" not in metodos_registrados
+    assert metodos_registrados == {"POST"}

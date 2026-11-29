@@ -7,24 +7,14 @@ from app.schemas.voto_schema import VotoCreate, VotoResponse
 router = APIRouter()
 
 
-# NOTA DE DISEÑO: este router intencionalmente NO tiene PUT ni DELETE.
-# Un voto, una vez registrado, es inmutable: permitir editarlo o
-# borrarlo comprometería la integridad de cualquier proceso electoral.
+# NOTA DE DISEÑO: este router intencionalmente solo tiene POST.
+# - Sin PUT ni DELETE: un voto, una vez registrado, es inmutable (además,
+#   trg_voto_inmutable lo impide en la base).
+# - Sin GET: nadie consulta votos individuales; administrador y testigo
+#   consultan solo resultados agregados (GET /resultados), como define el
+#   documento del proyecto (Tabla 3).
+# Es un endpoint público: el votante no tiene cuenta; lo habilita su cédula.
 # Ver docs/decisiones_diseno.md.
-
-
-@router.get("", response_model=list[VotoResponse])
-def listar_votos(
-    votacion_id: int | None = None,
-    service: VotoService = Depends(get_voto_service),
-):
-    """Lista los votos; con ?votacion_id= solo los de esa votación."""
-    return service.listar(votacion_id)
-
-
-@router.get("/{voto_id}", response_model=VotoResponse)
-def obtener_voto(voto_id: int, service: VotoService = Depends(get_voto_service)):
-    return service.obtener_por_id(voto_id)
 
 
 @router.post("", response_model=VotoResponse, status_code=201)

@@ -42,16 +42,15 @@ class CandidatoRepository:
             votacion_id=votacion_id, partido_id=partido_id, numero=numero, nombre=nombre
         )
         self.db.add(candidato)
-        self.db.commit()
-        return self.obtener_por_id(candidato.id)
+        self.db.flush()
+        return candidato
 
     def actualizar(self, candidato: Candidato, partido_id: int, numero: int, nombre: str) -> Candidato:
         candidato.partido_id = partido_id
         candidato.numero = numero
         candidato.nombre = nombre
-        self.db.commit()
-        self.db.expire(candidato)
-        return self.obtener_por_id(candidato.id)
+        self.db.flush()
+        return candidato
 
     def tiene_votos(self, candidato_id: int) -> bool:
         """Verifica si el candidato tiene votos asociados, antes de borrar."""
@@ -62,4 +61,4 @@ class CandidatoRepository:
 
     def eliminar(self, candidato: Candidato) -> None:
         self.db.delete(candidato)
-        self.db.commit()
+        self.db.flush()

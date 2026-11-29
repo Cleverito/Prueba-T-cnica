@@ -19,9 +19,11 @@ La regla "si hay candidato, el partido del voto debe coincidir con el partido re
 
 En la versión anterior se descartó un trigger porque el backend era el único punto de entrada a la base. La FK compuesta resuelve lo mismo sin trigger: es una restricción declarativa, visible en el diccionario de datos, y la base rechaza el dato inconsistente aunque alguien escriba directamente con SQL (lo comprueba `test_la_base_rechaza_voto_con_candidato_de_otro_partido`).
 
-## 4. ¿Por qué el voto es inmutable (sin `PUT`/`DELETE`)?
+## 4. ¿Por qué el voto es inmutable y no se puede listar?
 
-Permitir editar o borrar un voto ya registrado comprometería la integridad de cualquier proceso electoral: nadie debería poder alterar un voto después del hecho. Esta decisión rompe deliberadamente la simetría del CRUD genérico que sí aplica a `Partido` y `Candidato` — es una excepción consciente, no una omisión. La ausencia de estos endpoints está verificada por un test automatizado (`test_voto_no_tiene_endpoint_put_ni_delete`) que falla si alguien los agrega accidentalmente en el futuro.
+Permitir editar o borrar un voto ya registrado comprometería la integridad de cualquier proceso electoral: nadie debería poder alterar un voto después del hecho. Esta decisión rompe deliberadamente la simetría del CRUD genérico que sí aplica a `Partido` y `Candidato`; es una excepción consciente, no una omisión. Se garantiza en dos capas: la API no tiene `PUT`/`DELETE` en `/votos`, y el trigger `trg_voto_inmutable` rechaza cualquier `UPDATE` o `DELETE` en la tabla, aunque se use SQL directo.
+
+Tampoco existe `GET /votos`: según el documento del proyecto (Tabla 3), el administrador y el testigo consultan únicamente resultados agregados. Un listado de votos individuales con su hora no aporta nada que los resultados no den y abre la puerta a correlaciones con la participación. `test_voto_no_tiene_endpoint_put_ni_delete_ni_listado` falla si alguien agrega esas rutas.
 
 ## 5. ¿Por qué no existe relación entre `Voto` y `Votante`?
 
@@ -39,7 +41,7 @@ La clave primaria compuesta `pk_votante (votacion_id, cedula)` permite que una m
 
 El votante puede estar `pendiente`, `voto` o `bloqueado`. La versión anterior bloqueaba de forma "perezosa" una cédula que se registraba sola y no votaba en 5 minutos, usando `hora_registro`. Ese mecanismo existía porque cualquiera podía registrar una cédula; con un padrón cargado por el administrador deja de ser necesario, así que se retiraron `hora_registro` y la variable `TIEMPO_LIMITE_VOTO_MINUTOS`.
 
-El estado `bloqueado` queda reservado para que un administrador inhabilite una cédula del padrón; la API de administración correspondiente llega con la autenticación.
+El estado `bloqueado` queda reservado para que un administrador inhabilite una cédula del padrón (todavía no hay un endpoint para hacerlo).
 
 ## 8. ¿Por qué un "voto nulo" por doble marcación no se modela en la base de datos?
 
@@ -106,3 +108,27 @@ Comprobar el estado del votante y luego insertar el voto deja una ventana: dos s
 ## 18. ¿Por qué los resultados salen de vistas?
 
 `GET /resultados` lee `vw_resultados_partido` y `vw_resultados_candidato` en lugar de armar el conteo en Python. Así el cálculo vive en un solo lugar, dentro de PostgreSQL, y las consultas del curso y la API usan exactamente la misma definición. Las vistas también sirven para mostrar a cada actor solo lo que puede ver: ninguna expone cédulas ni hashes de contraseña.
+
+## 19. ¿Cómo se autentica y autoriza?
+
+Con tokens JWT (PyJWT) y contraseñas con Argon2id (pwdlib), las librerías que recomienda la documentación de FastAPI. El token lleva el id y el rol del usuario y vence a los 60 minutos (RNF-03). En cada solicitud se vuelve a consultar el usuario en la base: así una cuenta revocada deja de funcionar de inmediato, aunque su token todavía no haya vencido. La clave de firma no tiene valor por defecto; vive en `JWT_SECRET_KEY` (RNF-05).
+
+La autorización usa dos dependencias de FastAPI: `requiere_admin` en toda escritura y `requiere_usuario` en las consultas. El votante no tiene cuenta, así que solo `GET /tarjeton`, `POST /votantes/verificar` y `POST /votos` son públicos. Un test recorre todas las rutas de la aplicación y comprueba que cada escritura responda 401 sin token y 403 con token de testigo (RNF-04), de modo que una ruta nueva sin protección se detecta sola.
+
+## 20. ¿Por qué el primer administrador se crea por consola?
+
+Los administradores no se crean por la API (sería necesario un administrador para crear al primero). Se descartaron dos alternativas: crearlo al arrancar con usuario y contraseña en variables de entorno (la contraseña quedaría guardada en la configuración) y dejar uno con contraseña conocida en los datos de prueba (inseguro fuera de desarrollo). `python -m app.crear_admin` pide la contraseña sin mostrarla y solo guarda su hash.
+
+## 21. ¿Por qué revocar un testigo es vencer su cuenta y no borrarla?
+
+`fk_bitacora_usuario` es `RESTRICT`: la bitácora debe poder decir siempre quién hizo algo, y borrar cuentas lo impediría. Revocar pone `fecha_vencimiento` en la hora actual de la base; desde ese momento la cuenta no inicia sesión ni su token sirve, y la acción queda en la bitácora como `revocar`.
+
+## 22. ¿Por qué la bitácora la escribe el backend y no un trigger?
+
+La bitácora necesita saber qué usuario hizo cada acción, y ese dato viene del token, no de la base. Con un trigger habría que pasarlo a la sesión de PostgreSQL en cada transacción (`SET LOCAL`), una pieza más fácil de olvidar. En su lugar, cada Service agrega el registro a la misma transacción que la acción y confirma una sola vez: o quedan ambos, o ninguno. Para eso los repositorios hacen `flush()` y solo el Service hace `commit()`.
+
+Dos reglas de privacidad: el voto no deja registro (registrarlo, con su hora, permitiría correlacionarlo con quien acababa de votar), y el registro de una cédula en el padrón no guarda el número, porque el testigo puede leer la bitácora y el padrón nunca se expone.
+
+## 23. ¿Por qué la inmutabilidad de votos y bitácora se protege con triggers?
+
+La API ya no ofrece operaciones para cambiarlos, pero eso no impide que alguien con acceso a la base lo haga con SQL. Un `CHECK` no puede prohibir un `UPDATE` o un `DELETE`; un trigger `BEFORE UPDATE OR DELETE` sí. La única excepción es la acción `ON DELETE SET NULL` de `fk_bitacora_votacion`: al eliminar una votación en borrador, sus registros conservan todo menos el enlace, y el trigger verifica que ese sea el único cambio. El error usa el SQLSTATE 23001, de la familia de las violaciones de integridad, por lo que la API lo traduce como cualquier otra restricción.

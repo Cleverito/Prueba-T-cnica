@@ -20,6 +20,8 @@ from app.repositories import (
     CandidatoRepository,
     VotoRepository,
     VotanteRepository,
+    UsuarioRepository,
+    BitacoraRepository,
 )
 from app.services import (
     VotacionService,
@@ -28,19 +30,24 @@ from app.services import (
     VotoService,
     VotanteService,
     ResultadosService,
+    UsuarioService,
+    BitacoraService,
+    TarjetonService,
 )
 
 
 def get_votacion_service(db: Session = Depends(get_db)) -> VotacionService:
-    return VotacionService(VotacionRepository(db), PartidoRepository(db), VotanteRepository(db))
+    return VotacionService(
+        VotacionRepository(db), PartidoRepository(db), VotanteRepository(db), BitacoraRepository(db)
+    )
 
 
 def get_partido_service(db: Session = Depends(get_db)) -> PartidoService:
-    return PartidoService(PartidoRepository(db))
+    return PartidoService(PartidoRepository(db), BitacoraRepository(db))
 
 
 def get_candidato_service(db: Session = Depends(get_db)) -> CandidatoService:
-    return CandidatoService(CandidatoRepository(db), VotacionRepository(db))
+    return CandidatoService(CandidatoRepository(db), VotacionRepository(db), BitacoraRepository(db))
 
 
 def get_votante_service(db: Session = Depends(get_db)) -> VotanteService:
@@ -60,3 +67,15 @@ def get_voto_service(db: Session = Depends(get_db)) -> VotoService:
 
 def get_resultados_service(db: Session = Depends(get_db)) -> ResultadosService:
     return ResultadosService(db)
+
+
+def get_usuario_service(db: Session = Depends(get_db)) -> UsuarioService:
+    return UsuarioService(UsuarioRepository(db), BitacoraRepository(db))
+
+
+def get_bitacora_service(db: Session = Depends(get_db)) -> BitacoraService:
+    return BitacoraService(BitacoraRepository(db))
+
+
+def get_tarjeton_service(db: Session = Depends(get_db)) -> TarjetonService:
+    return TarjetonService(db)

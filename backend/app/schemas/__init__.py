@@ -9,6 +9,9 @@ from app.schemas.votacion_schema import (
     VotanteRegistrarRequest, VotanteRegistrarResponse,
     ParticipacionResponse,
 )
+from app.schemas.usuario_schema import TokenResponse, UsuarioResponse, TestigoCreate, VencimientoUpdate
+from app.schemas.bitacora_schema import BitacoraRegistro
+from app.schemas.tarjeton_schema import TarjetonVotacion, TarjetonPartido, TarjetonCandidato
 
 __all__ = [
     "PartidoCreate", "PartidoUpdate", "PartidoResponse",
@@ -20,4 +23,7 @@ __all__ = [
     "InscripcionCreate", "InscripcionResponse",
     "VotanteRegistrarRequest", "VotanteRegistrarResponse",
     "ParticipacionResponse",
+    "TokenResponse", "UsuarioResponse", "TestigoCreate", "VencimientoUpdate",
+    "BitacoraRegistro",
+    "TarjetonVotacion", "TarjetonPartido", "TarjetonCandidato",
 ]

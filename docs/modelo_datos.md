@@ -6,7 +6,7 @@ La **fuente de verdad del esquema son los scripts de [`database/`](../database)*
 
 | Archivo | Contenido |
 |---|---|
-| `01_ddl.sql` | Las 8 tablas, con todas sus restricciones nombradas (`pk_`, `uq_`, `chk_`, `fk_`) e índices (`idx_`). Se puede ejecutar varias veces. |
+| `01_ddl.sql` | Las 8 tablas, con todas sus restricciones nombradas (`pk_`, `uq_`, `chk_`, `fk_`), índices (`idx_`) y los triggers de inmutabilidad (`trg_`). Se puede ejecutar varias veces. |
 | `02_vistas.sql` | Las 6 vistas de consulta (`vw_`). |
 | `03_datos.sql` | Datos de prueba para desarrollo (al menos 5 filas por tabla). |
 | `migraciones/desde_prueba_tecnica.sql` | Migra una base de la versión anterior (4 tablas) al esquema actual sin perder registros. |
@@ -30,7 +30,7 @@ La **fuente de verdad del esquema son los scripts de [`database/`](../database)*
 | `usuario` | Cuenta de administrador o testigo | `id` |
 | `bitacora` | Registro de auditoría de las acciones administrativas | `id` |
 
-`usuario` y `bitacora` ya existen en el esquema; los endpoints de autenticación y el registro automático en la bitácora corresponden a la siguiente etapa.
+`usuario` guarda las cuentas de administrador y testigo (contraseñas con Argon2id); `bitacora` recibe un registro por cada acción administrativa, escrito por el backend en la misma transacción que la acción.
 
 ## Restricciones por tabla
 
@@ -69,9 +69,18 @@ Todas tienen `ON UPDATE RESTRICT`: las claves no se modifican.
 | `vw_resultados_partido` | Votos por partido en cada votación (incluye partidos inscritos con 0 votos). La usa `GET /resultados`. |
 | `vw_resultados_candidato` | Votos por candidato en cada votación. La usa `GET /resultados`. |
 | `vw_participacion` | Habilitados, votaron, votos emitidos y porcentaje, sin cédulas. La usa `GET /votaciones/{id}/participacion`. |
-| `vw_oferta_electoral` | Partidos y candidatos de las votaciones abiertas (tarjetón). |
-| `vw_bitacora_detalle` | Bitácora con el nombre del usuario y de la votación. |
+| `vw_oferta_electoral` | Partidos y candidatos de las votaciones abiertas. La usa `GET /tarjeton` (público). |
+| `vw_bitacora_detalle` | Bitácora con el nombre del usuario y de la votación. La usa `GET /bitacora`. |
 | `vw_usuario_publico` | Usuarios sin el hash de la contraseña, con un campo `vigente`. |
+
+## Triggers de inmutabilidad
+
+| Trigger | Tabla | Qué impide |
+|---|---|---|
+| `trg_voto_inmutable` | `voto` | Cualquier `UPDATE` o `DELETE` (RN-15) |
+| `trg_bitacora_inmutable` | `bitacora` | Cualquier `UPDATE` o `DELETE` (RN-19), salvo el `SET NULL` de `fk_bitacora_votacion` al eliminar una votación en borrador |
+
+Rechazan el cambio con el SQLSTATE `23001` (*restrict_violation*), aunque se use SQL directo. No cubren `TRUNCATE`, que requiere ser dueño de la tabla (lo usan los tests para vaciar la base).
 
 ## Reglas que se aplican en el backend
 
@@ -84,4 +93,6 @@ Algunas reglas dependen del estado de otra fila o de una transición, y no se ex
 | Solo se vota con la votación abierta y la cédula pendiente en su padrón | `VotoService`, `VotanteService` |
 | El voto y el cambio de estado del votante se confirman juntos | `VotoService.registrar_voto` (una transacción) |
 | Dos solicitudes simultáneas con la misma cédula registran un solo voto | `SELECT ... FOR UPDATE` en `VotanteRepository.obtener_para_votar` |
-| Los votos no se modifican ni se borran | No existen `PUT`/`DELETE` en `/votos` |
+| Cada acción administrativa queda en la bitácora, en la misma transacción | Services de votación, partido, candidato y usuario |
+| Solo el administrador escribe; el testigo solo consulta | `requiere_admin` y `requiere_usuario` (`app/auth.py`) |
+| El testigo ve resultados solo de votaciones cerradas | `ResultadosService.calcular` |

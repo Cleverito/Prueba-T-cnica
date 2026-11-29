@@ -75,3 +75,23 @@ class VotanteNoHabilitado(ErrorDominio):
 
     def __init__(self, mensaje: str):
         super().__init__(mensaje=mensaje, detalles={})
+
+
+class NoAutenticado(ErrorDominio):
+    """
+    Falta el token, es inválido o expiró, o las credenciales no son
+    válidas (usuario inexistente, contraseña incorrecta, cuenta vencida
+    o revocada). → HTTP 401.
+    """
+    codigo = "NO_AUTENTICADO"
+
+    def __init__(self, mensaje: str = "Debe iniciar sesión para realizar esta operación"):
+        super().__init__(mensaje=mensaje, detalles={})
+
+
+class AccesoDenegado(ErrorDominio):
+    """El usuario está autenticado, pero su rol no permite la operación. → HTTP 403."""
+    codigo = "ACCESO_DENEGADO"
+
+    def __init__(self, mensaje: str = "Su rol no permite realizar esta operación"):
+        super().__init__(mensaje=mensaje, detalles={})

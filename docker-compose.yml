@@ -31,6 +31,8 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       # Base aparte para pytest: los tests la vacían en cada ejecución
       TEST_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/electoral_test
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_MINUTOS_EXPIRACION: ${JWT_MINUTOS_EXPIRACION:-60}
       ENVIRONMENT: development
     ports:
       - "8000:8000"

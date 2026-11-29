@@ -5,7 +5,11 @@ uvicorn[standard]==0.32.1
 # Base de datos
 sqlalchemy==2.0.36
 psycopg2-binary==2.9.10
-alembic==1.14.0          # Migraciones de base de datos
+
+# Seguridad: tokens JWT y hash de contraseñas con Argon2
+# (librerías recomendadas por la documentación de FastAPI)
+pyjwt==2.10.1
+pwdlib[argon2]==0.2.1
 
 # Validación y configuración
 pydantic==2.10.3

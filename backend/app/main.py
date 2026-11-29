@@ -11,6 +11,10 @@ from app import models  # noqa: F401
 
 # Importar routers
 from app.routers import (
+    auth_router,
+    usuario_router,
+    bitacora_router,
+    tarjeton_router,
     votacion_router,
     partido_router,
     candidato_router,
@@ -75,12 +79,16 @@ registrar_handlers(app)
 # ─────────────────────────────────────────
 # Routers
 # ─────────────────────────────────────────
+app.include_router(auth_router.router, prefix="/auth", tags=["Autenticación"])
+app.include_router(usuario_router.router, prefix="/usuarios", tags=["Usuarios"])
+app.include_router(tarjeton_router.router, prefix="/tarjeton", tags=["Público"])
 app.include_router(votacion_router.router, prefix="/votaciones", tags=["Votaciones"])
 app.include_router(partido_router.router, prefix="/partidos", tags=["Partidos"])
 app.include_router(candidato_router.router, prefix="/candidatos", tags=["Candidatos"])
 app.include_router(voto_router.router, prefix="/votos", tags=["Votos"])
 app.include_router(votante_router.router, prefix="/votantes", tags=["Votantes"])
 app.include_router(resultados_router.router, prefix="/resultados", tags=["Resultados"])
+app.include_router(bitacora_router.router, prefix="/bitacora", tags=["Bitácora"])
 
 
 # ─────────────────────────────────────────

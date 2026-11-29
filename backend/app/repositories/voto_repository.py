@@ -15,12 +15,6 @@ class VotoRepository:
     def __init__(self, db: Session):
         self.db = db
 
-    def listar(self, votacion_id: int | None = None) -> list[Voto]:
-        consulta = self.db.query(Voto)
-        if votacion_id is not None:
-            consulta = consulta.filter(Voto.votacion_id == votacion_id)
-        return consulta.order_by(Voto.id).all()
-
     def obtener_por_id(self, voto_id: int) -> Voto | None:
         return self.db.query(Voto).filter(Voto.id == voto_id).first()
 

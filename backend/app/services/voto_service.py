@@ -47,9 +47,6 @@ class VotoService:
         self.votacion_repository = votacion_repository
         self.votante_service = votante_service
 
-    def listar(self, votacion_id: int | None = None) -> list[Voto]:
-        return self.repository.listar(votacion_id)
-
     def obtener_por_id(self, voto_id: int) -> Voto:
         voto = self.repository.obtener_por_id(voto_id)
         if voto is None:

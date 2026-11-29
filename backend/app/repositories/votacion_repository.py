@@ -4,6 +4,9 @@ Repository de Votación.
 Responsabilidad única: leer y escribir votaciones, sus inscripciones de
 partidos y la vista de participación. Las reglas (estados, transiciones,
 qué se puede modificar en cada estado) viven en VotacionService.
+
+Los métodos de escritura usan flush(), no commit(): el Service confirma
+la transacción una sola vez, junto con el registro de la bitácora.
 """
 
 from sqlalchemy import text
@@ -31,7 +34,7 @@ class VotacionRepository:
     def crear(self, nombre: str, fecha_inicio, fecha_cierre) -> Votacion:
         votacion = Votacion(nombre=nombre, fecha_inicio=fecha_inicio, fecha_cierre=fecha_cierre)
         self.db.add(votacion)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(votacion)
         return votacion
 
@@ -39,13 +42,13 @@ class VotacionRepository:
         votacion.nombre = nombre
         votacion.fecha_inicio = fecha_inicio
         votacion.fecha_cierre = fecha_cierre
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(votacion)
         return votacion
 
     def cambiar_estado(self, votacion: Votacion, estado: str) -> Votacion:
         votacion.estado = estado
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(votacion)
         return votacion
 
@@ -62,7 +65,7 @@ class VotacionRepository:
         Si hubiera votos, fk_voto_inscripcion (RESTRICT) rechaza el borrado.
         """
         self.db.delete(votacion)
-        self.db.commit()
+        self.db.flush()
 
     # ── Inscripción de partidos ──
     def listar_inscripciones(self, votacion_id: int) -> list[Inscripcion]:
@@ -79,14 +82,14 @@ class VotacionRepository:
     def inscribir(self, votacion_id: int, partido_id: int) -> Inscripcion:
         inscripcion = Inscripcion(votacion_id=votacion_id, partido_id=partido_id)
         self.db.add(inscripcion)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(inscripcion)
         return inscripcion
 
     def retirar_inscripcion(self, inscripcion: Inscripcion) -> None:
         """Los candidatos del partido en esa votación salen en cascada."""
         self.db.delete(inscripcion)
-        self.db.commit()
+        self.db.flush()
 
     # ── Participación (vista) ──
     def participacion(self, votacion_id: int) -> dict | None:

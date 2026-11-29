@@ -10,6 +10,8 @@
 --     volver a ejecutar cuando 02_vistas.sql ya está cargado.
 --   · chk_partido_logo_url acepta también /static/logos/..., la ruta con
 --     la que la API guarda los logos que se suben.
+--   · Sección 6: triggers que impiden modificar o borrar votos (RN-15) y
+--     registros de la bitácora (RN-19), incluso con SQL directo.
 --
 -- Convención de nombres de CONSTRAINT:
 --   pk_  clave primaria      fk_  clave foránea     uq_  UNIQUE
@@ -179,3 +181,44 @@ CREATE INDEX idx_voto_inscripcion    ON voto (votacion_id, partido_id);
 CREATE INDEX idx_voto_candidato      ON voto (candidato_id);
 CREATE INDEX idx_bitacora_usuario    ON bitacora (usuario_id);
 CREATE INDEX idx_bitacora_votacion   ON bitacora (votacion_id);
+
+-- ---------------------------------------------------------------------
+-- 6. Inmutabilidad de votos y bitácora (RN-15, RN-19)
+--    Los triggers rechazan cualquier UPDATE o DELETE, también los que no
+--    pasan por la API. Única excepción: la acción ON DELETE SET NULL de
+--    fk_bitacora_votacion, que solo pone votacion_id en NULL cuando se
+--    elimina una votación en borrador; el resto del registro no cambia.
+--    El error usa el SQLSTATE 23001 (restrict_violation), de la misma
+--    familia que las demás violaciones de integridad.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_voto_inmutable() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'Un voto no puede modificarse ni eliminarse (%)', TG_OP
+        USING ERRCODE = 'restrict_violation', CONSTRAINT = 'trg_voto_inmutable';
+END;
+$$;
+
+CREATE TRIGGER trg_voto_inmutable
+    BEFORE UPDATE OR DELETE ON voto
+    FOR EACH ROW EXECUTE FUNCTION fn_voto_inmutable();
+
+CREATE OR REPLACE FUNCTION fn_bitacora_inmutable() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE'
+       AND OLD.votacion_id IS NOT NULL AND NEW.votacion_id IS NULL
+       AND (NEW.id, NEW.usuario_id, NEW.fecha_hora, NEW.accion, NEW.entidad, NEW.detalle)
+           IS NOT DISTINCT FROM
+           (OLD.id, OLD.usuario_id, OLD.fecha_hora, OLD.accion, OLD.entidad, OLD.detalle)
+    THEN
+        RETURN NEW;  -- ON DELETE SET NULL de fk_bitacora_votacion
+    END IF;
+    RAISE EXCEPTION 'Un registro de la bitácora no puede modificarse ni eliminarse (%)', TG_OP
+        USING ERRCODE = 'restrict_violation', CONSTRAINT = 'trg_bitacora_inmutable';
+END;
+$$;
+
+CREATE TRIGGER trg_bitacora_inmutable
+    BEFORE UPDATE OR DELETE ON bitacora
+    FOR EACH ROW EXECUTE FUNCTION fn_bitacora_inmutable();

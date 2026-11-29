@@ -29,19 +29,19 @@ class PartidoRepository:
     def crear(self, nombre: str, logo_url: str | None = None) -> Partido:
         partido = Partido(nombre=nombre, logo_url=logo_url)
         self.db.add(partido)
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(partido)
         return partido
 
     def actualizar(self, partido: Partido, nombre: str) -> Partido:
         partido.nombre = nombre
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(partido)
         return partido
 
     def actualizar_logo(self, partido: Partido, logo_url: str) -> Partido:
         partido.logo_url = logo_url
-        self.db.commit()
+        self.db.flush()
         self.db.refresh(partido)
         return partido
 
@@ -60,4 +60,4 @@ class PartidoRepository:
 
     def eliminar(self, partido: Partido) -> None:
         self.db.delete(partido)
-        self.db.commit()
+        self.db.flush()

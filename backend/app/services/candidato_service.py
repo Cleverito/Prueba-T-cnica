@@ -8,12 +8,14 @@ Reglas de negocio que viven aquí:
 - RN-07: el número no se repite dentro del partido en esa votación.
 - RN-08: los candidatos solo se inscriben, modifican o eliminan mientras
   la votación está en borrador.
+- RF-16: cada cambio queda en la bitácora, en la misma transacción.
 """
 
 from app.models.candidato import Candidato
 from app.models.votacion import Votacion, EstadoVotacion
 from app.repositories.candidato_repository import CandidatoRepository
 from app.repositories.votacion_repository import VotacionRepository
+from app.repositories.bitacora_repository import BitacoraRepository
 from app.exceptions.dominio_exceptions import (
     RecursoNoEncontrado,
     RecursoDuplicado,
@@ -27,9 +29,12 @@ class CandidatoService:
         self,
         repository: CandidatoRepository,
         votacion_repository: VotacionRepository,
+        bitacora: BitacoraRepository,
     ):
         self.repository = repository
         self.votacion_repository = votacion_repository
+        self.bitacora = bitacora
+        self.db = repository.db
 
     def listar(self, votacion_id: int | None = None) -> list[Candidato]:
         return self.repository.listar(votacion_id)
@@ -74,22 +79,33 @@ class CandidatoService:
                 "Candidato", "numero", f"{numero} (partido {partido_id}, votación {votacion_id})"
             )
 
-    def crear(self, votacion_id: int, partido_id: int, numero: int, nombre: str) -> Candidato:
-        self._obtener_votacion_en_borrador(votacion_id, "inscribir candidatos")
+    def crear(self, votacion_id: int, partido_id: int, numero: int, nombre: str,
+              usuario_id: int) -> Candidato:
+        votacion = self._obtener_votacion_en_borrador(votacion_id, "inscribir candidatos")
         self._validar_partido_inscrito(votacion_id, partido_id)
         self._validar_numero_disponible(votacion_id, partido_id, numero)
-        return self.repository.crear(votacion_id, partido_id, numero, nombre)
+        candidato = self.repository.crear(votacion_id, partido_id, numero, nombre)
+        self.bitacora.registrar(usuario_id, "crear", "candidato", votacion_id,
+                                f"Candidato {numero} '{nombre}' inscrito en '{votacion.nombre}'")
+        self.db.commit()
+        return self.obtener_por_id(candidato.id)
 
-    def actualizar(self, candidato_id: int, partido_id: int, numero: int, nombre: str) -> Candidato:
+    def actualizar(self, candidato_id: int, partido_id: int, numero: int, nombre: str,
+                   usuario_id: int) -> Candidato:
         candidato = self.obtener_por_id(candidato_id)
-        self._obtener_votacion_en_borrador(candidato.votacion_id, "modificar candidatos")
+        votacion = self._obtener_votacion_en_borrador(candidato.votacion_id, "modificar candidatos")
         self._validar_partido_inscrito(candidato.votacion_id, partido_id)
         self._validar_numero_disponible(
             candidato.votacion_id, partido_id, numero, candidato_id_actual=candidato_id
         )
-        return self.repository.actualizar(candidato, partido_id, numero, nombre)
+        self.repository.actualizar(candidato, partido_id, numero, nombre)
+        self.bitacora.registrar(usuario_id, "modificar", "candidato", candidato.votacion_id,
+                                f"Candidato {numero} '{nombre}' modificado en '{votacion.nombre}'")
+        self.db.commit()
+        self.db.expire(candidato)  # vuelve a cargar el partido si cambió
+        return self.obtener_por_id(candidato_id)
 
-    def eliminar(self, candidato_id: int) -> None:
+    def eliminar(self, candidato_id: int, usuario_id: int) -> None:
         candidato = self.obtener_por_id(candidato_id)
 
         if self.repository.tiene_votos(candidato_id):
@@ -101,5 +117,9 @@ class CandidatoService:
                 detalles={"candidato_id": candidato_id, "candidato_nombre": candidato.nombre},
             )
 
-        self._obtener_votacion_en_borrador(candidato.votacion_id, "eliminar candidatos")
+        votacion = self._obtener_votacion_en_borrador(candidato.votacion_id, "eliminar candidatos")
+        detalle = f"Candidato {candidato.numero} '{candidato.nombre}' eliminado de '{votacion.nombre}'"
+        votacion_id = candidato.votacion_id
         self.repository.eliminar(candidato)
+        self.bitacora.registrar(usuario_id, "eliminar", "candidato", votacion_id, detalle)
+        self.db.commit()

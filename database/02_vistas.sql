@@ -101,6 +101,7 @@ SELECT b.id,
        u.rol,
        b.accion,
        b.entidad,
+       b.votacion_id,
        v.nombre AS votacion,
        b.detalle
 FROM bitacora b

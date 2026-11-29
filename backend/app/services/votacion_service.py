@@ -9,6 +9,7 @@ Reglas de negocio que viven aquí (documento del proyecto, Tabla 6):
   borrador (la oferta electoral no cambia una vez abierta).
 - RF-08: el padrón se registra antes del cierre; una cédula solo una vez
   por votación (pk_votante).
+- RF-16: cada acción queda en la bitácora, en la misma transacción.
 """
 
 from app.models.votacion import Votacion, EstadoVotacion
@@ -17,6 +18,7 @@ from app.models.votante import Votante
 from app.repositories.votacion_repository import VotacionRepository
 from app.repositories.partido_repository import PartidoRepository
 from app.repositories.votante_repository import VotanteRepository
+from app.repositories.bitacora_repository import BitacoraRepository
 from app.exceptions.dominio_exceptions import (
     RecursoNoEncontrado,
     RecursoDuplicado,
@@ -30,10 +32,13 @@ class VotacionService:
         repository: VotacionRepository,
         partido_repository: PartidoRepository,
         votante_repository: VotanteRepository,
+        bitacora: BitacoraRepository,
     ):
         self.repository = repository
         self.partido_repository = partido_repository
         self.votante_repository = votante_repository
+        self.bitacora = bitacora
+        self.db = repository.db
 
     # ── Consulta ──
     def listar_todas(self) -> list[Votacion]:
@@ -58,58 +63,86 @@ class VotacionService:
             raise RecursoDuplicado("Votación", "nombre", nombre)
 
     # ── CRUD ──
-    def crear(self, nombre: str, fecha_inicio, fecha_cierre) -> Votacion:
+    def crear(self, nombre: str, fecha_inicio, fecha_cierre, usuario_id: int) -> Votacion:
         self._validar_nombre_disponible(nombre)
-        return self.repository.crear(nombre, fecha_inicio, fecha_cierre)
+        votacion = self.repository.crear(nombre, fecha_inicio, fecha_cierre)
+        self.bitacora.registrar(usuario_id, "crear", "votacion", votacion.id,
+                                f"Votación '{nombre}' creada")
+        self.db.commit()
+        return votacion
 
-    def actualizar(self, votacion_id: int, nombre: str, fecha_inicio, fecha_cierre) -> Votacion:
+    def actualizar(self, votacion_id: int, nombre: str, fecha_inicio, fecha_cierre,
+                   usuario_id: int) -> Votacion:
         votacion = self.obtener_por_id(votacion_id)
         self._exigir_borrador(votacion, "modificar la votación")
         self._validar_nombre_disponible(nombre, votacion_id_actual=votacion_id)
-        return self.repository.actualizar(votacion, nombre, fecha_inicio, fecha_cierre)
+        self.repository.actualizar(votacion, nombre, fecha_inicio, fecha_cierre)
+        self.bitacora.registrar(usuario_id, "modificar", "votacion", votacion_id,
+                                f"Votación '{nombre}' modificada")
+        self.db.commit()
+        return votacion
 
-    def eliminar(self, votacion_id: int) -> None:
+    def eliminar(self, votacion_id: int, usuario_id: int) -> None:
         votacion = self.obtener_por_id(votacion_id)
         self._exigir_borrador(votacion, "eliminar la votación")
+        nombre = votacion.nombre
+        # votacion_id queda en NULL: la votación deja de existir, el nombre va en el detalle.
+        self.bitacora.registrar(usuario_id, "eliminar", "votacion", None,
+                                f"Votación '{nombre}' (id {votacion_id}) eliminada")
         self.repository.eliminar(votacion)
+        self.db.commit()
 
-    def cambiar_estado(self, votacion_id: int, nuevo_estado: str) -> Votacion:
+    def cambiar_estado(self, votacion_id: int, nuevo_estado: str, usuario_id: int) -> Votacion:
         votacion = self.obtener_por_id(votacion_id)
-        siguiente = EstadoVotacion.TRANSICIONES.get(votacion.estado)
+        anterior = votacion.estado
+        siguiente = EstadoVotacion.TRANSICIONES.get(anterior)
         if nuevo_estado != siguiente:
             raise OperacionNoPermitida(
                 mensaje=(
-                    f"Transición no permitida: {votacion.estado} -> {nuevo_estado}. "
+                    f"Transición no permitida: {anterior} -> {nuevo_estado}. "
                     "El estado solo avanza borrador -> abierta -> cerrada."
                 ),
-                detalles={"estado_actual": votacion.estado, "estado_solicitado": nuevo_estado},
+                detalles={"estado_actual": anterior, "estado_solicitado": nuevo_estado},
             )
-        return self.repository.cambiar_estado(votacion, nuevo_estado)
+        self.repository.cambiar_estado(votacion, nuevo_estado)
+        self.bitacora.registrar(usuario_id, "cambiar_estado", "votacion", votacion_id,
+                                f"Votación '{votacion.nombre}': {anterior} -> {nuevo_estado}")
+        self.db.commit()
+        return votacion
 
     # ── Partidos inscritos ──
     def listar_partidos(self, votacion_id: int) -> list[Inscripcion]:
         self.obtener_por_id(votacion_id)
         return self.repository.listar_inscripciones(votacion_id)
 
-    def inscribir_partido(self, votacion_id: int, partido_id: int) -> Inscripcion:
+    def inscribir_partido(self, votacion_id: int, partido_id: int, usuario_id: int) -> Inscripcion:
         votacion = self.obtener_por_id(votacion_id)
         self._exigir_borrador(votacion, "inscribir partidos")
-        if self.partido_repository.obtener_por_id(partido_id) is None:
+        partido = self.partido_repository.obtener_por_id(partido_id)
+        if partido is None:
             raise RecursoNoEncontrado("Partido", partido_id)
         if self.repository.obtener_inscripcion(votacion_id, partido_id) is not None:
             raise RecursoDuplicado("Inscripción", "partido_id", partido_id)
-        return self.repository.inscribir(votacion_id, partido_id)
+        inscripcion = self.repository.inscribir(votacion_id, partido_id)
+        self.bitacora.registrar(usuario_id, "inscribir", "inscripcion", votacion_id,
+                                f"Partido '{partido.nombre}' inscrito en '{votacion.nombre}'")
+        self.db.commit()
+        return inscripcion
 
-    def retirar_partido(self, votacion_id: int, partido_id: int) -> None:
+    def retirar_partido(self, votacion_id: int, partido_id: int, usuario_id: int) -> None:
         votacion = self.obtener_por_id(votacion_id)
         self._exigir_borrador(votacion, "retirar partidos")
         inscripcion = self.repository.obtener_inscripcion(votacion_id, partido_id)
         if inscripcion is None:
             raise RecursoNoEncontrado("Inscripción del partido", partido_id)
+        nombre_partido = inscripcion.partido.nombre
         self.repository.retirar_inscripcion(inscripcion)
+        self.bitacora.registrar(usuario_id, "eliminar", "inscripcion", votacion_id,
+                                f"Partido '{nombre_partido}' retirado de '{votacion.nombre}'")
+        self.db.commit()
 
     # ── Padrón ──
-    def registrar_votante(self, votacion_id: int, cedula: str) -> Votante:
+    def registrar_votante(self, votacion_id: int, cedula: str, usuario_id: int) -> Votante:
         votacion = self.obtener_por_id(votacion_id)
         if votacion.estado == EstadoVotacion.CERRADA:
             raise OperacionNoPermitida(
@@ -118,7 +151,13 @@ class VotacionService:
             )
         if self.votante_repository.obtener(votacion_id, cedula) is not None:
             raise RecursoDuplicado("Votante", "cedula", cedula)
-        return self.votante_repository.crear(votacion_id, cedula)
+        votante = self.votante_repository.crear(votacion_id, cedula)
+        # La cédula NO se escribe en la bitácora: el testigo puede leerla y
+        # así podría reconstruir el padrón, que nunca se expone.
+        self.bitacora.registrar(usuario_id, "crear", "votante", votacion_id,
+                                f"Cédula agregada al padrón de '{votacion.nombre}'")
+        self.db.commit()
+        return votante
 
     def participacion(self, votacion_id: int) -> dict:
         self.obtener_por_id(votacion_id)

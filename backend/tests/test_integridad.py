@@ -64,23 +64,42 @@ def test_no_se_borra_una_votacion_con_votos(client):
 
 
 def test_bitacora_sobrevive_al_borrar_la_votacion(client):
-    """fk_bitacora_votacion: ON DELETE SET NULL conserva el registro de auditoría."""
-    votacion = crear_votacion(client)
-    _ejecutar(
-        "INSERT INTO usuario (nombre_usuario, contrasena_hash, rol) "
-        "VALUES ('admin.prueba', '$argon2id$v=19$hashDePrueba0001', 'administrador')"
-    )
-    _ejecutar(
-        "INSERT INTO bitacora (usuario_id, votacion_id, accion, entidad) "
-        "VALUES (1, :v, 'crear', 'votacion')",
-        v=votacion["id"],
-    )
+    """
+    fk_bitacora_votacion: ON DELETE SET NULL conserva el registro de auditoría.
+    trg_bitacora_inmutable permite justamente ese cambio y ningún otro.
+    """
+    votacion = crear_votacion(client)  # deja un registro 'crear' con votacion_id
 
-    client.delete(f"/votaciones/{votacion['id']}")
+    r = client.delete(f"/votaciones/{votacion['id']}")
+    assert r.status_code == 200
 
     with engine.connect() as conn:
-        fila = conn.execute(text("SELECT votacion_id FROM bitacora")).one()
+        fila = conn.execute(
+            text("SELECT votacion_id, detalle FROM bitacora WHERE accion = 'crear' AND entidad = 'votacion'")
+        ).one()
     assert fila.votacion_id is None
+    assert "Votación de prueba" in fila.detalle
+
+
+def test_la_base_impide_modificar_o_borrar_votos(client):
+    """trg_voto_inmutable (RN-15), aunque se use SQL directo."""
+    votacion, partido, _ = escenario_abierto(client)
+    votar(client, votacion["id"], CEDULA_1, partido_id=partido["id"])
+
+    for sql in ("UPDATE voto SET fecha_hora = NOW()", "DELETE FROM voto"):
+        with pytest.raises(IntegrityError) as error:
+            _ejecutar(sql)
+        assert "no puede modificarse ni eliminarse" in str(error.value)
+
+
+def test_la_base_impide_modificar_o_borrar_la_bitacora(client):
+    """trg_bitacora_inmutable (RN-19), aunque se use SQL directo."""
+    crear_votacion(client)
+
+    for sql in ("UPDATE bitacora SET detalle = 'alterado'", "DELETE FROM bitacora"):
+        with pytest.raises(IntegrityError) as error:
+            _ejecutar(sql)
+        assert "no puede modificarse ni eliminarse" in str(error.value)
 
 
 def test_violacion_de_restriccion_en_la_base_se_traduce_a_error_claro(client, monkeypatch):

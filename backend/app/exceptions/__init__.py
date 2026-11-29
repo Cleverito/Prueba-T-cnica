@@ -5,6 +5,8 @@ from app.exceptions.dominio_exceptions import (
     ValidacionFallida,
     OperacionNoPermitida,
     VotanteNoHabilitado,
+    NoAutenticado,
+    AccesoDenegado,
 )
 
 __all__ = [
@@ -14,4 +16,6 @@ __all__ = [
     "ValidacionFallida",
     "OperacionNoPermitida",
     "VotanteNoHabilitado",
+    "NoAutenticado",
+    "AccesoDenegado",
 ]
