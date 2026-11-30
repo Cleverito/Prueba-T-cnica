@@ -4,13 +4,13 @@
 --
 -- Origen:  partidos, candidatos, votos, votantes (rama main, create_all).
 -- Destino: votacion, partido, inscripcion, candidato, votante, voto,
---          usuario, bitacora (database/01_ddl.sql).
+--          usuario, bitacora (sql/01_ddl.sql).
 --
 -- Orden de ejecución sobre la base que ya tiene datos:
 --   1. pg_dump de respaldo (recomendado).
---   2. \i database/01_ddl.sql                       (crea las tablas nuevas, vacías)
---   3. \i database/migraciones/desde_prueba_tecnica.sql   (este archivo)
---   4. \i database/02_vistas.sql
+--   2. \i sql/01_ddl.sql                       (crea las tablas nuevas, vacías)
+--   3. \i sql/migraciones/desde_prueba_tecnica.sql   (este archivo)
+--   4. \i sql/02_vistas.sql
 --
 -- Qué hace:
 --   · Crea una votación cerrada, "Votación de la prueba técnica", que agrupa

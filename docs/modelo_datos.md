@@ -2,7 +2,7 @@
 
 El sistema usa PostgreSQL (relacional) porque el dominio depende de relaciones con integridad referencial fuerte y de transacciones ACID: un voto no puede quedar registrado a medias ni duplicarse por una falla parcial.
 
-La **fuente de verdad del esquema son los scripts de [`database/`](../database)**, no los modelos de SQLAlchemy:
+La **fuente de verdad del esquema son los scripts de [`sql/`](../sql)**, no los modelos de SQLAlchemy:
 
 | Archivo | Contenido |
 |---|---|

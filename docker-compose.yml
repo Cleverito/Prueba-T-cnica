@@ -14,7 +14,7 @@ services:
       # Al crear la base por primera vez (volumen vacío), PostgreSQL ejecuta
       # en orden alfabético los .sql de esta carpeta: 01_ddl, 02_vistas, 03_datos.
       # La subcarpeta migraciones/ no se ejecuta sola.
-      - ./database:/docker-entrypoint-initdb.d:ro
+      - ./sql:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -39,7 +39,7 @@ services:
     volumes:
       - ./backend:/app          # Permite hot-reload: cambios locales se reflejan en el contenedor
       - ./backend/static:/app/static
-      - ./database:/database:ro   # los tests cargan 01_ddl.sql y 02_vistas.sql desde aquí
+      - ./sql:/sql:ro   # los tests cargan 01_ddl.sql y 02_vistas.sql desde aquí
     depends_on:
       db:
         condition: service_healthy

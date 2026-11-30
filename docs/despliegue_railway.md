@@ -43,9 +43,9 @@ Luego ejecuta, en este orden:
 
 ```
 \encoding UTF8
-\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/database/01_ddl.sql
-\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/database/02_vistas.sql
-\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/database/03_datos.sql
+\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/sql/01_ddl.sql
+\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/sql/02_vistas.sql
+\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/sql/03_datos.sql
 \dt
 ```
 

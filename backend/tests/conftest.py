@@ -2,7 +2,7 @@
 Fixtures compartidos para todos los tests.
 
 Decisión técnica: los tests corren contra PostgreSQL real, no SQLite.
-El esquema vive en database/01_ddl.sql y database/02_vistas.sql (FK
+El esquema vive en sql/01_ddl.sql y sql/02_vistas.sql (FK
 compuestas, CHECK con expresiones regulares, vistas), y SQLite no puede
 reproducirlo. Probar contra el mismo motor y el mismo DDL que usa la
 aplicación es justamente lo que permite verificar las restricciones.
@@ -34,10 +34,10 @@ TEST_DATABASE_URL = os.environ.get(
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("JWT_SECRET_KEY", "clave-solo-para-pruebas-no-usar-en-produccion")
 
-# En Docker, database/ se monta junto al backend; en local está un nivel arriba.
+# En Docker, sql/ se monta junto al backend; en local está un nivel arriba.
 _CANDIDATOS_DIR = [
-    Path(__file__).resolve().parents[2] / "database",
-    Path("/database"),
+    Path(__file__).resolve().parents[2] / "sql",
+    Path("/sql"),
 ]
 DATABASE_DIR = next((d for d in _CANDIDATOS_DIR if (d / "01_ddl.sql").exists()), None)
 
@@ -70,9 +70,9 @@ def _crear_base_si_no_existe(url):
 
 @pytest.fixture(scope="session", autouse=True)
 def esquema():
-    """Carga database/01_ddl.sql y database/02_vistas.sql en la base de pruebas."""
+    """Carga sql/01_ddl.sql y sql/02_vistas.sql en la base de pruebas."""
     if DATABASE_DIR is None:
-        pytest.exit("No se encontró la carpeta database/ con 01_ddl.sql", returncode=1)
+        pytest.exit("No se encontró la carpeta sql/ con 01_ddl.sql", returncode=1)
     _crear_base_si_no_existe(TEST_DATABASE_URL)
     conn = _conectar(TEST_DATABASE_URL)
     conn.autocommit = True

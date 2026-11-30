@@ -20,7 +20,10 @@ DROP VIEW IF EXISTS vw_usuario_publico;
 
 -- ---------------------------------------------------------------------
 -- 1. Votos por partido en cada votación (P-01, P-03 · RF-13, RF-14)
---    Parte de inscripcion para que un partido sin votos aparezca con 0.
+--    Combina inscripcion, votacion, partido y voto. Parte de inscripcion
+--    (LEFT JOIN a voto) para que un partido inscrito sin votos aparezca con 0.
+--    Usada en GET /resultados?votacion_id= y, con una subconsulta, en
+--    GET /resultados/ganadores (ver 04_consultas.sql).
 -- ---------------------------------------------------------------------
 CREATE VIEW vw_resultados_partido AS
 SELECT v.id      AS votacion_id,
@@ -38,6 +41,8 @@ GROUP BY v.id, v.nombre, v.estado, p.id, p.nombre;
 
 -- ---------------------------------------------------------------------
 -- 2. Votos por candidato en cada votación (P-02 · RF-13)
+--    Combina candidato, votacion, partido y voto (LEFT JOIN: candidatos sin
+--    votos aparecen con 0). Usada en GET /resultados?votacion_id=.
 -- ---------------------------------------------------------------------
 CREATE VIEW vw_resultados_candidato AS
 SELECT v.id      AS votacion_id,
@@ -57,7 +62,13 @@ GROUP BY v.id, v.nombre, v.estado, p.id, p.nombre, c.id, c.numero, c.nombre;
 
 -- ---------------------------------------------------------------------
 -- 3. Participación de cada votación, sin cédulas (P-04 · RF-15 · RNF-02)
---    votos_emitidos debe ser igual a votaron: sirve para auditar.
+--    SUBCONSULTAS en el SELECT: para cada votación v, cada subconsulta
+--    escalar correlacionada (WHERE ... = v.id) cuenta filas de otra tabla:
+--    habilitados y votaron en votante, votos_emitidos en voto. Con JOIN y
+--    GROUP BY, unir votante y voto a la vez multiplicaría las filas; las
+--    subconsultas cuentan cada tabla por separado.
+--    votos_emitidos debe ser igual a votaron: sirve para auditar (RNF-02).
+--    Usada en GET /votaciones/{id}/participacion.
 -- ---------------------------------------------------------------------
 CREATE VIEW vw_participacion AS
 SELECT v.id     AS votacion_id,
@@ -72,7 +83,8 @@ FROM votacion v;
 
 -- ---------------------------------------------------------------------
 -- 4. Tarjetón de las votaciones abiertas (RF-09 · guía del votante)
---    Partidos inscritos y, si los tienen, sus candidatos.
+--    Combina votacion, inscripcion, partido y candidato: partidos inscritos
+--    y, si los tienen, sus candidatos. Usada en GET /tarjeton (público).
 -- ---------------------------------------------------------------------
 CREATE VIEW vw_oferta_electoral AS
 SELECT v.id           AS votacion_id,
@@ -93,6 +105,8 @@ WHERE v.estado = 'abierta';
 
 -- ---------------------------------------------------------------------
 -- 5. Bitácora legible: con nombre de usuario y de votación (P-08, P-09 · RF-17)
+--    Combina bitacora, usuario y votacion (LEFT JOIN: los registros sin
+--    votación también salen). Usada en GET /bitacora.
 -- ---------------------------------------------------------------------
 CREATE VIEW vw_bitacora_detalle AS
 SELECT b.id,
@@ -110,6 +124,8 @@ LEFT JOIN votacion v ON v.id = b.votacion_id;
 
 -- ---------------------------------------------------------------------
 -- 6. Usuarios sin el hash de la contraseña (P-10 · RNF-03)
+--    Para consultas directas en pgAdmin; la API no la usa (sus respuestas
+--    ya omiten el hash).
 -- ---------------------------------------------------------------------
 CREATE VIEW vw_usuario_publico AS
 SELECT id,
