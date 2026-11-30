@@ -54,10 +54,11 @@ Luego ejecuta, en este orden:
 ## 3. Desplegar el backend
 
 1. En el proyecto: **New → GitHub Repo** → `Cleverito/Prueba-T-cnica`.
-2. En el servicio nuevo → **Settings**:
+2. Railway nombra el servicio como el repositorio; **cámbiale el nombre a `backend`** (los comandos de esta guía usan ese nombre). El servicio de la base debe llamarse `Postgres`, que es su nombre por defecto: así funciona la referencia `${{Postgres.DATABASE_URL}}`.
+3. En el servicio → **Settings**:
    - **Source**: rama `proyecto-bases-de-datos`.
    - **Root Directory**: `/backend` (Railway usa el `Dockerfile` de esa carpeta).
-3. Pestaña **Variables**:
+4. Pestaña **Variables**:
 
    | Variable | Valor |
    |---|---|
@@ -73,12 +74,12 @@ Luego ejecuta, en este orden:
    $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
    ```
 
-4. **Settings → Networking → Generate Domain**. Anota la dirección, por ejemplo `https://backend-xxxx.up.railway.app`.
-5. Comprueba que responde: `https://backend-xxxx.up.railway.app/health`.
+5. **Settings → Networking → Generate Domain**. Anota la dirección, por ejemplo `https://backend-xxxx.up.railway.app`.
+6. Comprueba que responde: `https://backend-xxxx.up.railway.app/health`.
 
 ## 4. Desplegar el frontend
 
-1. **New → GitHub Repo** → el mismo repositorio, otra vez.
+1. **New → GitHub Repo** → el mismo repositorio, otra vez. Cámbiale el nombre a `frontend`.
 2. **Settings**: rama `proyecto-bases-de-datos`, **Root Directory** `/frontend`.
 3. **Variables**: `REACT_APP_API_URL` = la dirección del backend, sin barra final (`https://backend-xxxx.up.railway.app`). React la incrusta al compilar, por eso el `Dockerfile` la declara con `ARG`.
 4. **Settings → Networking → Generate Domain**. Anota la dirección del frontend.
