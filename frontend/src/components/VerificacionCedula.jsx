@@ -2,7 +2,8 @@ import { useState } from "react";
 import { votantesApi, ErrorApi } from "../services/api";
 
 /**
- * Primer paso del flujo de votación: verificar/registrar la cédula.
+ * Segundo paso del flujo de votación: verificar la cédula en el padrón
+ * de la votación elegida. La verificación solo consulta; no registra nada.
  *
  * Nota de diseño: este componente NUNCA almacena la cédula en un
  * estado global ni la pasa "hacia arriba" más de lo necesario. Una
@@ -10,7 +11,7 @@ import { votantesApi, ErrorApi } from "../services/api";
  * inmediato (emitir el voto) — reflejando en el frontend la misma
  * idea de no persistir vínculos innecesarios entre identidad y voto.
  */
-function VerificacionCedula({ onVerificada }) {
+function VerificacionCedula({ votacionId, onVerificada }) {
   const [cedula, setCedula] = useState("");
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(null);
@@ -19,25 +20,22 @@ function VerificacionCedula({ onVerificada }) {
     evento.preventDefault();
     setError(null);
 
-    if (!cedula.trim()) {
+    const limpia = cedula.trim();
+    if (!limpia) {
       setError("Ingresa tu número de cédula para continuar.");
       return;
     }
 
     setCargando(true);
     try {
-      const respuesta = await votantesApi.verificar(cedula.trim());
+      const respuesta = await votantesApi.verificar(votacionId, limpia);
       if (respuesta.puede_votar) {
-        onVerificada(cedula.trim());
+        onVerificada(limpia);
       } else {
         setError(respuesta.mensaje);
       }
     } catch (err) {
-      if (err instanceof ErrorApi) {
-        setError(err.message);
-      } else {
-        setError("No se pudo conectar con el servidor. Intenta de nuevo.");
-      }
+      setError(err instanceof ErrorApi ? err.message : "No se pudo conectar con el servidor. Intenta de nuevo.");
     } finally {
       setCargando(false);
     }
@@ -45,9 +43,9 @@ function VerificacionCedula({ onVerificada }) {
 
   return (
     <div>
-      <p style={{ color: "var(--color-tinta-suave)", marginBottom: "var(--espacio-md)" }}>
-        Ingresa tu número de cédula para habilitar tu voto. Esta información
-        solo se usa para verificar que aún no has votado.
+      <p className="texto-suave">
+        Ingresa tu número de cédula. Solo se usa para comprobar que estás en el
+        padrón de esta votación y que aún no has votado.
       </p>
 
       <form onSubmit={manejarEnvio}>
@@ -57,6 +55,7 @@ function VerificacionCedula({ onVerificada }) {
             id="cedula"
             type="text"
             inputMode="numeric"
+            autoComplete="off"
             value={cedula}
             onChange={(e) => setCedula(e.target.value)}
             placeholder="Ej. 1000000001"
@@ -64,7 +63,7 @@ function VerificacionCedula({ onVerificada }) {
           />
         </div>
 
-        {error && <div className="mensaje-error">{error}</div>}
+        {error && <div className="mensaje-error" role="alert">{error}</div>}
 
         <button type="submit" className="boton boton-primario" disabled={cargando}>
           {cargando ? "Verificando..." : "Continuar"}

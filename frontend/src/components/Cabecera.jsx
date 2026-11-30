@@ -1,6 +1,17 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
+import { useSesion } from "../context/SesionContext";
+
+const claseEnlace = ({ isActive }) => (isActive ? "activo" : "");
 
 function Cabecera() {
+  const { usuario, esAdmin, salir } = useSesion();
+  const navigate = useNavigate();
+
+  function cerrarSesion() {
+    salir();
+    navigate("/");
+  }
+
   return (
     <header className="cabecera">
       <div className="cabecera-contenido">
@@ -8,19 +19,34 @@ function Cabecera() {
           <div className="cabecera-eyebrow">República · Jornada Electoral</div>
           <h1 className="cabecera-titulo">Sistema Electoral</h1>
         </div>
-        <nav className="navegacion">
-          <NavLink to="/" end className={({ isActive }) => (isActive ? "activo" : "")}>
+        <nav className="navegacion" aria-label="Principal">
+          <NavLink to="/" end className={claseEnlace}>
             Votar
           </NavLink>
-          <NavLink to="/partidos" className={({ isActive }) => (isActive ? "activo" : "")}>
-            Partidos
-          </NavLink>
-          <NavLink to="/candidatos" className={({ isActive }) => (isActive ? "activo" : "")}>
-            Candidatos
-          </NavLink>
-          <NavLink to="/resultados" className={({ isActive }) => (isActive ? "activo" : "")}>
-            Resultados
-          </NavLink>
+          {usuario && (
+            <NavLink to="/panel" className={claseEnlace}>
+              Votaciones
+            </NavLink>
+          )}
+          {esAdmin && (
+            <NavLink to="/partidos" className={claseEnlace}>
+              Partidos
+            </NavLink>
+          )}
+          {usuario ? (
+            <span className="sesion">
+              <span className="sesion-usuario" title={`Sesión de ${usuario.rol}`}>
+                {usuario.nombre_usuario} · {usuario.rol}
+              </span>
+              <button type="button" className="boton-enlace" onClick={cerrarSesion}>
+                Salir
+              </button>
+            </span>
+          ) : (
+            <NavLink to="/ingresar" className={claseEnlace}>
+              Ingresar
+            </NavLink>
+          )}
         </nav>
       </div>
     </header>

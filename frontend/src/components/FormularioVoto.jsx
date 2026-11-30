@@ -1,38 +1,35 @@
-import { useState, useEffect } from "react";
-import { candidatosApi, votosApi, ErrorApi } from "../services/api";
+import { useState } from "react";
+import { votosApi, urlLogo, ErrorApi } from "../services/api";
+
+/** El logo aparece solo cuando termina de cargar; si no carga, queda solo el nombre. */
+function LogoPartido({ url }) {
+  const [cargado, setCargado] = useState(false);
+  if (!url) return null;
+  return (
+    <img
+      src={urlLogo(url)}
+      alt=""
+      className="logo-partido"
+      hidden={!cargado}
+      onLoad={() => setCargado(true)}
+    />
+  );
+}
 
 /**
- * Segundo paso del flujo de votación.
+ * Tercer paso del flujo de votación: el tarjetón de la votación elegida.
+ * Los partidos y candidatos llegan del tarjetón público (GET /tarjeton).
  *
  * Decisión de diseño relevante: la selección es de tipo radio (única),
  * nunca checkboxes. Esto hace que el "voto nulo por doble marcación"
  * sea estructuralmente imposible en esta interfaz — no se modela como
  * estado en la base de datos porque el frontend ya lo previene.
  */
-function FormularioVoto({ cedula, onVotoRegistrado }) {
-  const [candidatos, setCandidatos] = useState([]);
+function FormularioVoto({ votacion, cedula, onVotoRegistrado }) {
   const [seleccion, setSeleccion] = useState(null);
-  const [cargandoCandidatos, setCargandoCandidatos] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState(null);
   const [confirmando, setConfirmando] = useState(false);
-
-  useEffect(() => {
-    candidatosApi
-      .listar()
-      .then(setCandidatos)
-      .catch(() => setError("No se pudo cargar la lista de candidatos."))
-      .finally(() => setCargandoCandidatos(false));
-  }, []);
-
-  const partidosConCandidatos = candidatos.reduce((acc, candidato) => {
-    const partidoId = candidato.partido.id;
-    if (!acc[partidoId]) {
-      acc[partidoId] = { partido: candidato.partido, candidatos: [] };
-    }
-    acc[partidoId].candidatos.push(candidato);
-    return acc;
-  }, {});
 
   async function confirmarVoto() {
     if (!seleccion) return;
@@ -40,90 +37,71 @@ function FormularioVoto({ cedula, onVotoRegistrado }) {
     setError(null);
 
     try {
-      const voto = await votosApi.registrar(cedula, {
+      const voto = await votosApi.registrar(votacion.votacion_id, cedula, {
         candidatoId: seleccion.tipo === "candidato" ? seleccion.id : null,
         partidoId: seleccion.tipo === "partido" ? seleccion.id : null,
       });
       onVotoRegistrado(voto);
     } catch (err) {
       setConfirmando(false);
-      if (err instanceof ErrorApi) {
-        setError(err.message);
-      } else {
-        setError("No se pudo registrar el voto. Intenta de nuevo.");
-      }
+      setError(err instanceof ErrorApi ? err.message : "No se pudo registrar el voto. Intenta de nuevo.");
     } finally {
       setEnviando(false);
     }
   }
 
-  if (cargandoCandidatos) {
-    return <p className="cargando">Cargando tarjetón electoral...</p>;
-  }
+  const elegido = (tipo, id) => seleccion?.tipo === tipo && seleccion.id === id;
 
   return (
     <div>
-      <p style={{ color: "var(--color-tinta-suave)", marginBottom: "var(--espacio-md)" }}>
+      <p className="texto-suave">
         Selecciona un candidato, o vota directamente por un partido. Tu voto
         es anónimo: el sistema no guarda ninguna relación entre tu cédula y
         tu selección.
       </p>
 
-      {error && <div className="mensaje-error">{error}</div>}
+      {error && <div className="mensaje-error" role="alert">{error}</div>}
 
-      {Object.values(partidosConCandidatos).map(({ partido, candidatos: lista }) => (
-        <fieldset
-          key={partido.id}
-          style={{
-            border: "1px solid var(--color-linea)",
-            borderRadius: "2px",
-            padding: "var(--espacio-md)",
-            marginBottom: "var(--espacio-md)",
-          }}
-        >
-          <legend style={{ fontFamily: "var(--fuente-display)", fontWeight: 600, padding: "0 0.5rem" }}>
-            {partido.nombre}
+      {votacion.partidos.map((partido) => (
+        <fieldset key={partido.partido_id} className="partido-tarjeton" disabled={confirmando}>
+          <legend>
+            <LogoPartido url={partido.logo_url} />
+            {partido.partido}
           </legend>
 
-          {lista.map((candidato) => (
-            <label
-              key={candidato.id}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "0.75rem",
-                padding: "0.6rem 0",
-                cursor: "pointer",
-                borderBottom: "1px solid var(--color-linea)",
-              }}
-            >
+          {partido.candidatos.map((candidato) => (
+            <label key={candidato.candidato_id} className="opcion-voto">
               <input
                 type="radio"
                 name="seleccion-voto"
-                checked={seleccion?.tipo === "candidato" && seleccion.id === candidato.id}
+                checked={elegido("candidato", candidato.candidato_id)}
                 onChange={() =>
-                  setSeleccion({ tipo: "candidato", id: candidato.id, etiqueta: candidato.nombre })
+                  setSeleccion({
+                    tipo: "candidato",
+                    id: candidato.candidato_id,
+                    etiqueta: `${candidato.numero} · ${candidato.nombre} (${partido.partido})`,
+                  })
                 }
               />
-              <span style={{ fontFamily: "var(--fuente-mono)", color: "var(--color-tinta-suave)" }}>
-                {candidato.numero}
-              </span>
+              <span className="numero-candidato">{candidato.numero}</span>
               <span>{candidato.nombre}</span>
             </label>
           ))}
 
-          <label style={{ display: "flex", alignItems: "center", gap: "0.75rem", padding: "0.6rem 0", cursor: "pointer" }}>
+          <label className="opcion-voto opcion-voto-partido">
             <input
               type="radio"
               name="seleccion-voto"
-              checked={seleccion?.tipo === "partido" && seleccion.id === partido.id}
+              checked={elegido("partido", partido.partido_id)}
               onChange={() =>
-                setSeleccion({ tipo: "partido", id: partido.id, etiqueta: `Voto directo a ${partido.nombre}` })
+                setSeleccion({
+                  tipo: "partido",
+                  id: partido.partido_id,
+                  etiqueta: `Voto directo a ${partido.partido}`,
+                })
               }
             />
-            <span style={{ fontStyle: "italic", color: "var(--color-tinta-suave)" }}>
-              Voto directo por el partido (sin candidato)
-            </span>
+            <span>Voto directo por el partido (sin candidato)</span>
           </label>
         </fieldset>
       ))}
@@ -133,14 +111,12 @@ function FormularioVoto({ cedula, onVotoRegistrado }) {
           Continuar con mi selección
         </button>
       ) : (
-        <div style={{ border: "2px solid var(--color-sello)", padding: "var(--espacio-md)", background: "rgba(139, 30, 30, 0.04)" }}>
-          <p style={{ marginBottom: "var(--espacio-sm)" }}>
+        <div className="confirmacion-voto">
+          <p>
             Confirmas tu voto por: <strong>{seleccion.etiqueta}</strong>
           </p>
-          <p style={{ fontFamily: "var(--fuente-mono)", fontSize: "0.8rem", color: "var(--color-tinta-suave)", marginBottom: "var(--espacio-md)" }}>
-            Esta acción no se puede deshacer.
-          </p>
-          <div style={{ display: "flex", gap: "var(--espacio-sm)" }}>
+          <p className="nota-mono">Esta acción no se puede deshacer.</p>
+          <div className="fila-botones">
             <button className="boton boton-primario" onClick={confirmarVoto} disabled={enviando}>
               {enviando ? "Registrando..." : "Sellar mi voto"}
             </button>
