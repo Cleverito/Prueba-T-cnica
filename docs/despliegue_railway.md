@@ -27,7 +27,7 @@ El orden importa: la API no crea tablas al arrancar, así que **la base se carga
 
 ## 2. Cargar el esquema desde tu PC con psql
 
-Descarga el repositorio en la rama `proyecto-bases-de-datos` (en GitHub: botón **Code → Download ZIP**, con la rama seleccionada) y descomprímelo, por ejemplo en `C:/Users/Leo/Downloads/Prueba-T-cnica`.
+Descarga el repositorio en la rama `proyecto-bases-de-datos` (en GitHub: botón **Code → Download ZIP**, con la rama seleccionada) y descomprímelo, por ejemplo en `C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos` (GitHub nombra así la carpeta del ZIP de una rama).
 
 Abre **SQL Shell (psql)** y, en lugar de aceptar los valores por defecto, escribe los datos de la URL anterior:
 
@@ -43,9 +43,9 @@ Luego ejecuta, en este orden:
 
 ```
 \encoding UTF8
-\i C:/Users/Leo/Downloads/Prueba-T-cnica/database/01_ddl.sql
-\i C:/Users/Leo/Downloads/Prueba-T-cnica/database/02_vistas.sql
-\i C:/Users/Leo/Downloads/Prueba-T-cnica/database/03_datos.sql
+\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/database/01_ddl.sql
+\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/database/02_vistas.sql
+\i C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/database/03_datos.sql
 \dt
 ```
 
