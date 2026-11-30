@@ -53,71 +53,107 @@ Luego ejecuta, en este orden:
 
 ## 3. Desplegar el backend
 
-1. En el proyecto: **New → GitHub Repo** → `Cleverito/Prueba-T-cnica`.
-2. Railway nombra el servicio como el repositorio; **cámbiale el nombre a `backend`** (los comandos de esta guía usan ese nombre). El servicio de la base debe llamarse `Postgres`, que es su nombre por defecto: así funciona la referencia `${{Postgres.DATABASE_URL}}`.
-3. En el servicio → **Settings**:
-   - **Source**: rama `proyecto-bases-de-datos`.
-   - **Root Directory**: `/backend` (Railway usa el `Dockerfile` de esa carpeta).
-4. Pestaña **Variables**:
+El código se sube desde tu PC con la CLI de Railway (`railway up`), usando la carpeta descargada en el paso 2. Desplegar desde GitHub exige que la cuenta de Railway tenga GitHub conectado para elegir la rama, y una cuenta de GitHub solo puede estar conectada a una cuenta de Railway. Si la tuya ya lo está en otra cuenta, Railway solo puede usar `main` y no esta rama.
 
-   | Variable | Valor |
-   |---|---|
-   | `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (referencia al servicio Postgres; usa la red privada) |
-   | `JWT_SECRET_KEY` | Una clave aleatoria propia (ver abajo) |
-   | `JWT_MINUTOS_EXPIRACION` | `60` |
-   | `ENVIRONMENT` | `production` |
-   | `FRONTEND_URL` | Se completa en el paso 5 |
+Instala la CLI una vez, en **Símbolo del sistema** (cmd, no PowerShell; requiere Node.js):
 
-   Para generar `JWT_SECRET_KEY` en Windows PowerShell:
+```
+npm i -g @railway/cli
+```
+
+```
+railway login --browserless
+```
+
+Abre el enlace que muestra en el navegador donde tienes la sesión de Railway y confirma el código.
+
+1. En el proyecto: **+ New → Empty Service** y llámalo `backend`. El servicio de la base debe llamarse `Postgres` (su nombre por defecto) para que funcione la referencia `${{Postgres.DATABASE_URL}}`.
+2. **Antes de subir el código**, en **Variables → Raw Editor** pega esto (sin comillas) y pulsa **Update Variables**:
+
+   ```
+   DATABASE_URL=${{Postgres.DATABASE_URL}}
+   JWT_SECRET_KEY=TU_CLAVE
+   JWT_MINUTOS_EXPIRACION=60
+   ENVIRONMENT=production
+   PORT=8000
+   ```
+
+   Sin `DATABASE_URL` y `JWT_SECRET_KEY` la API no arranca (`config.py` las exige). Para generar la clave en PowerShell:
 
    ```
    $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
    ```
 
-5. **Settings → Networking → Generate Domain**. Anota la dirección, por ejemplo `https://backend-xxxx.up.railway.app`.
-6. Comprueba que responde: `https://backend-xxxx.up.railway.app/health`.
+3. En cmd, dentro de la carpeta `backend`:
+
+   ```
+   cd C:/Users/Leo/Downloads/Prueba-T-cnica-proyecto-bases-de-datos/backend
+   ```
+
+   ```
+   railway link
+   ```
+
+   Elige el proyecto, `production` y el servicio `backend`.
+
+   ```
+   railway up --detach
+   ```
+
+4. Cuando el despliegue esté **ACTIVE**: **Settings → Networking → Generate Domain**, puerto **8000**.
+5. Comprueba `https://backend-xxxx.up.railway.app/health` y `https://backend-xxxx.up.railway.app/tarjeton` (debe mostrar la votación abierta de los datos de prueba).
+
+Si cambias variables después de desplegar, vuelve a ejecutar `railway up --detach`: el despliegue activo sigue usando las variables con las que arrancó.
 
 ## 4. Desplegar el frontend
 
-1. **New → GitHub Repo** → el mismo repositorio, otra vez. Cámbiale el nombre a `frontend`.
-2. **Settings**: rama `proyecto-bases-de-datos`, **Root Directory** `/frontend`.
-3. **Variables**: `REACT_APP_API_URL` = la dirección del backend, sin barra final (`https://backend-xxxx.up.railway.app`). React la incrusta al compilar, por eso el `Dockerfile` la declara con `ARG`.
-4. **Settings → Networking → Generate Domain**. Anota la dirección del frontend.
+1. **+ New → Empty Service** y llámalo `frontend`.
+2. **Variables → Raw Editor**, antes de subir el código (React incrusta la dirección al compilar; el `Dockerfile` la declara con `ARG`):
+
+   ```
+   REACT_APP_API_URL=https://backend-xxxx.up.railway.app
+   PORT=3000
+   ```
+
+3. En cmd, desde la carpeta `backend`:
+
+   ```
+   cd ..\frontend
+   ```
+
+   ```
+   railway link
+   ```
+
+   Elige el servicio `frontend`.
+
+   ```
+   railway up --detach
+   ```
+
+4. **Settings → Networking → Generate Domain**, puerto **3000**.
 
 ## 5. Permitir el frontend en el backend (CORS)
 
-En el backend, define `FRONTEND_URL` con la dirección del frontend (`https://frontend-xxxx.up.railway.app`, sin barra final). Railway vuelve a desplegar el servicio.
+En el backend agrega `FRONTEND_URL=https://frontend-xxxx.up.railway.app` (sin barra final) y vuelve a desplegarlo desde la carpeta `backend` con `railway up --detach`.
 
 ## 6. Crear tu cuenta de administrador
 
-Los administradores no se crean desde la API. Hay dos formas de ejecutar el comando:
-
-**A. Dentro del contenedor del backend (Railway CLI).** Instala la CLI de Railway, inicia sesión y vincula el proyecto:
+Los administradores no se crean desde la API. En Railway abre **backend → Console** (una terminal dentro del contenedor) y ejecuta:
 
 ```
-railway login
-railway link
-railway ssh --service backend
+python -m app.crear_admin --usuario TU_USUARIO
 ```
 
-Ya dentro del contenedor:
+El comando pide la contraseña dos veces sin mostrarla y guarda solo su hash Argon2id. Usa **solo letras y números**: la consola web puede no transmitir bien los caracteres que en el teclado español se escriben con AltGr o tilde, y como no se ven, la contraseña guardada no coincide con la que crees. Si cargaste `03_datos.sql`, el nombre debe ser distinto de los que trae (`admin.leonardo`, `admin.registro`, `testigo.*`).
+
+Para cambiar la contraseña de una cuenta existente, viendo lo que escribes (borra la pantalla con `clear` al terminar):
 
 ```
-python -m app.crear_admin
+python -c "from app.database import SessionLocal; from app.models.usuario import Usuario; from app.security import hash_contrasena; c=input('Nueva contrasena: '); assert len(c)>=8, 'Minimo 8 caracteres'; db=SessionLocal(); u=db.query(Usuario).filter_by(nombre_usuario='TU_USUARIO').one(); u.contrasena_hash=hash_contrasena(c); db.commit(); print('Contrasena actualizada para', u.nombre_usuario)"
 ```
 
-El comando pide el usuario y la contraseña (no la muestra en pantalla) y guarda solo su hash Argon2id. Si cargaste `03_datos.sql`, usa un nombre distinto de los que ya trae (`admin.leonardo`, `admin.registro`, `testigo.*`), porque el nombre de usuario es único.
-
-**B. Desde tu PC con Python.** En **Símbolo del sistema** (cmd, no PowerShell), dentro de la carpeta `backend` del repositorio:
-
-```
-pip install -r requirements.txt
-set DATABASE_URL=postgresql://postgres:CONTRASEÑA@HOST.proxy.rlwy.net:PUERTO/railway
-set JWT_SECRET_KEY=cualquier-valor-local
-python -m app.crear_admin
-```
-
-`JWT_SECRET_KEY` solo hace falta para que la configuración cargue; el comando no firma tokens.
+Ese cambio no queda en la bitácora: es mantenimiento directo, no una acción de la aplicación.
 
 ## 7. Comprobar
 
@@ -128,6 +164,7 @@ python -m app.crear_admin
 
 ## Notas
 
+- Despliegue con `railway up`: no hay despliegue automático. Si el código cambia, descarga de nuevo la rama y repite `railway up --detach` en cada carpeta.
 - Los logos que se suben se guardan en el disco del contenedor del backend: se pierden si el servicio se vuelve a desplegar. Para conservarlos, agrega un **Volume** montado en `/app/static/logos`.
 - Si quieres empezar de cero, vuelve a ejecutar los tres `\i` del paso 2: `01_ddl.sql` borra y recrea todo. Las cuentas de usuario también se borran; repite el paso 6.
 - Los usuarios de `03_datos.sql` tienen hashes de ejemplo y no pueden iniciar sesión; son solo datos de muestra.
