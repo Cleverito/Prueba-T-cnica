@@ -4,7 +4,7 @@ API REST para administrar varias votaciones independientes (multivotación): par
 
 Proyecto académico individual. Backend en FastAPI + PostgreSQL, frontend en React, contenedorizado con Docker para desarrollo local y desplegable en Railway para pruebas en vivo.
 
-> **Rama `proyecto-bases-de-datos`**: evolución del proyecto para el curso de Bases de datos (Universidad Distrital Francisco José de Caldas). Pasa de 4 a 8 tablas, con el esquema definido en scripts SQL (`database/`). Incluye la base de datos, la API, la autenticación con JWT (roles administrador y testigo), la bitácora de auditoría y, en el frontend, el flujo del votante por votación, la guía del votante (chatbot de flujo guiado) y el inicio de sesión. **El panel de administración (votaciones, candidatos, padrón, testigos, bitácora y resultados) se está adaptando por partes.**
+> **Rama `proyecto-bases-de-datos`**: evolución del proyecto para el curso de Bases de datos (Universidad Distrital Francisco José de Caldas). Pasa de 4 a 8 tablas, con el esquema definido en scripts SQL (`database/`). Incluye la base de datos, la API, la autenticación con JWT (roles administrador y testigo), la bitácora de auditoría y, en el frontend, el flujo del votante por votación, la guía del votante (chatbot de flujo guiado), el inicio de sesión y el panel del administrador (votaciones y sus estados, partidos inscritos, candidatos, padrón en lote, participación y cuentas de testigo; el testigo lo ve en solo lectura). **Las páginas de resultados y bitácora están en construcción.**
 
 ## Tabla de contenidos
 
@@ -39,7 +39,7 @@ La diferencia entre `main` y `feature/enunciado-base` es mínima y está concent
 - **Autenticación JWT con roles**: el administrador gestiona todo; el testigo, con credenciales temporales, solo consulta (resultados únicamente de votaciones cerradas); el votante no tiene cuenta y solo ve el tarjetón, verifica su cédula y vota. Contraseñas con Argon2id.
 - **Bitácora de auditoría** de cada acción administrativa, escrita en la misma transacción que la acción, y **votos y bitácora inmutables** también en la base (triggers).
 - **Manejo de excepciones centralizado**, con formato de error consistente en toda la API, incluidas las violaciones de restricciones de la base.
-- **137 tests automatizados** contra PostgreSQL real: reglas de negocio, restricciones de la base, concurrencia y garantías estructurales de diseño.
+- **142 tests automatizados** contra PostgreSQL real: reglas de negocio, restricciones de la base, concurrencia y garantías estructurales de diseño.
 
 ## Stack tecnológico
 
@@ -160,7 +160,7 @@ docker exec -it electoral_backend python3 -m pytest tests/ -v
 
 Los tests corren contra PostgreSQL real, en una base aparte (`TEST_DATABASE_URL`, que se crea si no existe y se vacía en cada caso), cargando los mismos `database/01_ddl.sql` y `02_vistas.sql`. Fuera de Docker, define `TEST_DATABASE_URL` apuntando a un PostgreSQL disponible.
 
-137 tests cubren reglas de negocio (estados de la votación, unicidad compuesta, derivación de partido, padrón y doble voto), restricciones aplicadas por la propia base (FK compuestas, CHECK, cascadas), una prueba de concurrencia de 50 solicitudes simultáneas con la misma cédula, la matriz de permisos por rol en todas las rutas, la bitácora y garantías estructurales de diseño (ej. que el router de votos no registre `PUT`/`DELETE`).
+142 tests cubren reglas de negocio (estados de la votación, unicidad compuesta, derivación de partido, padrón y doble voto), restricciones aplicadas por la propia base (FK compuestas, CHECK, cascadas), una prueba de concurrencia de 50 solicitudes simultáneas con la misma cédula, la matriz de permisos por rol en todas las rutas, la bitácora y garantías estructurales de diseño (ej. que el router de votos no registre `PUT`/`DELETE`).
 
 ## Evidencia de funcionamiento
 

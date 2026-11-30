@@ -50,7 +50,7 @@ Toda respuesta de error de la API sigue el mismo formato, sin excepción:
 | `ACCESO_DENEGADO` | 403 | El rol no permite la operación (p. ej. un testigo que intenta escribir, o que pide resultados de una votación sin cerrar) |
 | `ERROR_INTERNO` | 500 | Cualquier fallo no anticipado; nunca expone detalles internos al cliente |
 
-Si una escritura llega a violar una restricción de la base de datos (por ejemplo, dos solicitudes simultáneas), la API responde con el mismo formato e indica la restricción en `detalles.restriccion`: UNIQUE → 409 `RECURSO_DUPLICADO`, FK → 409 `OPERACION_NO_PERMITIDA`, CHECK o NOT NULL → 400 `VALIDACION_FALLIDA`.
+Si una escritura llega a violar una restricción de la base de datos (por ejemplo, dos solicitudes simultáneas, o un testigo con vencimiento en el pasado), la API responde con el mismo formato, un mensaje legible e indica la restricción en `detalles.restriccion`: UNIQUE → 409 `RECURSO_DUPLICADO`, FK → 409 `OPERACION_NO_PERMITIDA`, CHECK o NOT NULL → 400 `VALIDACION_FALLIDA`.
 
 Las validaciones de formato de Pydantic (ej. tipo de dato incorrecto, campo faltante) devuelven `422` con el formato propio de FastAPI, no el formato anterior — son errores de la capa de transporte, no del dominio.
 
@@ -102,7 +102,10 @@ Una votación nace en `borrador`; su estado solo avanza `borrador → abierta �
 | POST | `/votaciones/{id}/partidos` | `{ "partido_id": int }` | 201 | 404, 409 (ya inscrito o votación fuera de borrador) |
 | DELETE | `/votaciones/{id}/partidos/{partido_id}` | — | 200 | 404, 409 (votación fuera de borrador) |
 | POST | `/votaciones/{id}/votantes` | `{ "cedula": string }` (6 a 10 dígitos) | 201 | 404, 409 (cédula ya registrada o votación cerrada), 422 (formato) |
+| POST | `/votaciones/{id}/votantes/lote` | `{ "cedulas": [string, ...] }` (hasta 5000) | 200 | 404, 409 (votación cerrada) |
 | GET | `/votaciones/{id}/participacion` | — | 200 | 404 |
+
+El registro en lote usa una sola transacción y responde `{ "registradas": int, "ya_registradas": [...], "invalidas": [...] }`: las cédulas con formato inválido no se envían a la base, las repetidas en la lista cuentan una vez y las que ya estaban en el padrón se informan sin error. Deja un solo registro en la bitácora, sin números de cédula.
 
 Al eliminar una votación en borrador se eliminan en cascada sus inscripciones, candidatos y padrón. No existe ningún endpoint que liste el padrón: `participacion` devuelve solo conteos.
 

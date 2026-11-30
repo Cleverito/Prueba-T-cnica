@@ -156,6 +156,7 @@ export const votacionesApi = {
     solicitar("POST", `/votaciones/${id}/partidos`, { partido_id: partidoId }),
   retirarPartido: (id, partidoId) => solicitar("DELETE", `/votaciones/${id}/partidos/${partidoId}`),
   registrarVotante: (id, cedula) => solicitar("POST", `/votaciones/${id}/votantes`, { cedula }),
+  registrarVotantesLote: (id, cedulas) => solicitar("POST", `/votaciones/${id}/votantes/lote`, { cedulas }),
   participacion: (id) => solicitar("GET", `/votaciones/${id}/participacion`),
 };
 
@@ -166,6 +167,18 @@ export const partidosApi = {
   crear: (nombre) => solicitar("POST", "/partidos", { nombre }),
   actualizar: (id, nombre) => solicitar("PUT", `/partidos/${id}`, { nombre }),
   eliminar: (id) => solicitar("DELETE", `/partidos/${id}`),
+  async subirLogo(id, archivo) {
+    // multipart/form-data: el navegador fija el Content-Type con su separador.
+    const datos = new FormData();
+    datos.append("archivo", archivo);
+    const token = almacenSesion.leer();
+    const response = await fetch(`${API_URL}/partidos/${id}/logo`, {
+      method: "PATCH",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: datos,
+    });
+    return manejarRespuesta(response, Boolean(token));
+  },
 };
 
 // ── Candidatos ──

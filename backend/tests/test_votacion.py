@@ -161,3 +161,38 @@ def test_no_existe_endpoint_para_listar_el_padron():
         route.path for route in router.routes if "GET" in route.methods
     }
     assert "/{votacion_id}/votantes" not in rutas_get
+
+
+def test_registrar_padron_en_lote(client):
+    """
+    Una sola transacción con INSERT ... ON CONFLICT DO NOTHING: registra las
+    válidas, informa las que ya estaban y las de formato inválido.
+    """
+    votacion = crear_votacion(client)
+    habilitar(client, votacion["id"], CEDULA_1)  # ya estaba en el padrón
+
+    r = client.post(
+        f"/votaciones/{votacion['id']}/votantes/lote",
+        json={"cedulas": [CEDULA_1, CEDULA_2, "1000000003", "1000000003", "12AB", " "]},
+    )
+    assert r.status_code == 200
+    assert r.json() == {"registradas": 2, "ya_registradas": [CEDULA_1], "invalidas": ["12AB"]}
+    assert client.get(f"/votaciones/{votacion['id']}/participacion").json()["habilitados"] == 3
+
+
+def test_padron_en_lote_deja_un_solo_registro_sin_cedulas(client):
+    votacion = crear_votacion(client)
+    client.post(f"/votaciones/{votacion['id']}/votantes/lote",
+                json={"cedulas": [CEDULA_1, CEDULA_2, "1000000003"]})
+
+    registros = client.get(f"/bitacora?votacion_id={votacion['id']}").json()
+    padron = [r for r in registros if r["entidad"] == "votante"]
+    assert len(padron) == 1
+    assert "3 cédula(s)" in padron[0]["detalle"]
+    assert CEDULA_1 not in str(registros)
+
+
+def test_padron_en_lote_no_se_carga_en_votacion_cerrada(client):
+    votacion = crear_votacion(client, estado="cerrada")
+    r = client.post(f"/votaciones/{votacion['id']}/votantes/lote", json={"cedulas": [CEDULA_1]})
+    assert r.status_code == 409

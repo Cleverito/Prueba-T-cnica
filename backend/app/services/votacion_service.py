@@ -19,11 +19,17 @@ from app.repositories.votacion_repository import VotacionRepository
 from app.repositories.partido_repository import PartidoRepository
 from app.repositories.votante_repository import VotanteRepository
 from app.repositories.bitacora_repository import BitacoraRepository
+import re
+
 from app.exceptions.dominio_exceptions import (
     RecursoNoEncontrado,
     RecursoDuplicado,
     OperacionNoPermitida,
 )
+
+
+# Misma regla que chk_votante_cedula: solo dígitos, de 6 a 10.
+_PATRON_CEDULA = re.compile(r"^[0-9]{6,10}$")
 
 
 class VotacionService:
@@ -122,7 +128,8 @@ class VotacionService:
         if partido is None:
             raise RecursoNoEncontrado("Partido", partido_id)
         if self.repository.obtener_inscripcion(votacion_id, partido_id) is not None:
-            raise RecursoDuplicado("Inscripción", "partido_id", partido_id)
+            raise RecursoDuplicado("Inscripción", "partido_id", partido_id,
+                                   mensaje=f"El partido '{partido.nombre}' ya está inscrito en esta votación")
         inscripcion = self.repository.inscribir(votacion_id, partido_id)
         self.bitacora.registrar(usuario_id, "inscribir", "inscripcion", votacion_id,
                                 f"Partido '{partido.nombre}' inscrito en '{votacion.nombre}'")
@@ -150,7 +157,8 @@ class VotacionService:
                 detalles={"votacion_id": votacion_id},
             )
         if self.votante_repository.obtener(votacion_id, cedula) is not None:
-            raise RecursoDuplicado("Votante", "cedula", cedula)
+            raise RecursoDuplicado("Votante", "cedula", cedula,
+                                   mensaje="La cédula ya está en el padrón de esta votación")
         votante = self.votante_repository.crear(votacion_id, cedula)
         # La cédula NO se escribe en la bitácora: el testigo puede leerla y
         # así podría reconstruir el padrón, que nunca se expone.
@@ -158,6 +166,39 @@ class VotacionService:
                                 f"Cédula agregada al padrón de '{votacion.nombre}'")
         self.db.commit()
         return votante
+
+    def registrar_votantes_lote(self, votacion_id: int, cedulas: list[str], usuario_id: int) -> dict:
+        """
+        Registro del padrón en lote: una sola transacción y un solo registro
+        en la bitácora. Las cédulas con formato inválido se informan y no se
+        envían a la base; las repetidas dentro de la lista se cuentan una vez;
+        las que ya estaban en el padrón se informan como ya registradas.
+        """
+        votacion = self.obtener_por_id(votacion_id)
+        if votacion.estado == EstadoVotacion.CERRADA:
+            raise OperacionNoPermitida(
+                mensaje=f"No se pueden registrar votantes: la votación '{votacion.nombre}' está cerrada",
+                detalles={"votacion_id": votacion_id},
+            )
+
+        unicas = list(dict.fromkeys(c.strip() for c in cedulas if c.strip()))
+        validas = [c for c in unicas if _PATRON_CEDULA.match(c)]
+        invalidas = [c for c in unicas if not _PATRON_CEDULA.match(c)]
+
+        insertadas = self.votante_repository.crear_lote(votacion_id, validas)
+        ya_registradas = [c for c in validas if c not in insertadas]
+
+        if insertadas:
+            self.bitacora.registrar(
+                usuario_id, "crear", "votante", votacion_id,
+                f"{len(insertadas)} cédula(s) agregada(s) al padrón de '{votacion.nombre}'",
+            )
+        self.db.commit()
+        return {
+            "registradas": len(insertadas),
+            "ya_registradas": ya_registradas,
+            "invalidas": invalidas,
+        }
 
     def participacion(self, votacion_id: int) -> dict:
         self.obtener_por_id(votacion_id)

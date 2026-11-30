@@ -6,6 +6,7 @@ IMPORTANTE: este repository nunca debe usarse para listar cédulas
 es puntual, por votación y cédula, nunca un volcado del padrón.
 """
 
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models.votante import Votante, EstadoVotante
@@ -39,6 +40,25 @@ class VotanteRepository:
         self.db.flush()
         self.db.refresh(votante)
         return votante
+
+    def crear_lote(self, votacion_id: int, cedulas: list[str]) -> set[str]:
+        """
+        Inserta varias cédulas en una sola sentencia:
+            INSERT ... ON CONFLICT ON CONSTRAINT pk_votante DO NOTHING RETURNING cedula
+        Las que ya estaban en el padrón se omiten sin error. Devuelve las
+        cédulas que sí se insertaron.
+        """
+        if not cedulas:
+            return set()
+        sentencia = (
+            insert(Votante)
+            .values([{"votacion_id": votacion_id, "cedula": c} for c in cedulas])
+            .on_conflict_do_nothing(constraint="pk_votante")
+            .returning(Votante.cedula)
+        )
+        insertadas = {fila[0] for fila in self.db.execute(sentencia)}
+        self.db.flush()
+        return insertadas
 
     def marcar_como_voto(self, votante: Votante) -> Votante:
         """

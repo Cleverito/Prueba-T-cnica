@@ -132,3 +132,19 @@ Dos reglas de privacidad: el voto no deja registro (registrarlo, con su hora, pe
 ## 23. ¿Por qué la inmutabilidad de votos y bitácora se protege con triggers?
 
 La API ya no ofrece operaciones para cambiarlos, pero eso no impide que alguien con acceso a la base lo haga con SQL. Un `CHECK` no puede prohibir un `UPDATE` o un `DELETE`; un trigger `BEFORE UPDATE OR DELETE` sí. La única excepción es la acción `ON DELETE SET NULL` de `fk_bitacora_votacion`: al eliminar una votación en borrador, sus registros conservan todo menos el enlace, y el trigger verifica que ese sea el único cambio. El error usa el SQLSTATE 23001, de la familia de las violaciones de integridad, por lo que la API lo traduce como cualquier otra restricción.
+
+## 24. ¿Por qué el padrón se carga en lote con `ON CONFLICT DO NOTHING`?
+
+Un padrón real tiene cientos o miles de cédulas. Registrarlas una por una significaría una solicitud, una transacción y un registro de bitácora por cédula. `POST /votaciones/{id}/votantes/lote` las inserta en una sola sentencia:
+
+```sql
+INSERT INTO votante (votacion_id, cedula) VALUES (...), (...), ...
+ON CONFLICT ON CONSTRAINT pk_votante DO NOTHING
+RETURNING cedula;
+```
+
+La clave primaria compuesta `pk_votante` decide qué es un duplicado, y `RETURNING` dice cuáles se insertaron; las demás ya estaban. Las cédulas con formato inválido se filtran antes con la misma regla de `chk_votante_cedula`, para informar cuáles fallaron en vez de rechazar todo el lote. Todo ocurre en una transacción, con un solo registro en la bitácora que dice cuántas se agregaron, sin los números.
+
+## 25. ¿Cómo se comunican al usuario las restricciones de la base?
+
+Cuando una restricción de la base rechaza una escritura, la API responde con un mensaje legible (por ejemplo, para `chk_usuario_vencimiento`, "La fecha de vencimiento debe ser posterior al momento de crear la cuenta") y además entrega el nombre técnico en `detalles.restriccion`. Así la interfaz muestra un mensaje comprensible y, al mismo tiempo, queda trazable qué restricción del DDL actuó. Esto se ve, por ejemplo, al crear un testigo con una fecha de vencimiento pasada.

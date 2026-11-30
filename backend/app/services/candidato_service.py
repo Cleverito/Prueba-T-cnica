@@ -76,7 +76,8 @@ class CandidatoService:
         existente = self.repository.obtener_por_numero(votacion_id, partido_id, numero)
         if existente is not None and existente.id != candidato_id_actual:
             raise RecursoDuplicado(
-                "Candidato", "numero", f"{numero} (partido {partido_id}, votación {votacion_id})"
+                "Candidato", "numero", numero,
+                mensaje=f"El número {numero} ya lo tiene otro candidato de este partido en esta votación",
             )
 
     def crear(self, votacion_id: int, partido_id: int, numero: int, nombre: str,

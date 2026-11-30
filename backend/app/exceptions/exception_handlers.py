@@ -72,6 +72,24 @@ _MAPEO_INTEGRIDAD = {
 }
 
 
+# Mensaje legible para las restricciones que un usuario puede llegar a violar.
+# La respuesta incluye siempre el nombre técnico en detalles.restriccion.
+_MENSAJES_RESTRICCION = {
+    "chk_usuario_vencimiento": "La fecha de vencimiento debe ser posterior al momento de crear la cuenta",
+    "chk_votacion_fechas": "La fecha de cierre debe ser posterior a la fecha de inicio",
+    "chk_votante_cedula": "La cédula debe tener solo dígitos, entre 6 y 10",
+    "chk_candidato_numero": "El número del candidato debe ser mayor que cero",
+    "chk_partido_logo_url": "El logo debe ser una URL http(s) o un archivo subido",
+    "uq_votacion_nombre": "Ya existe una votación con ese nombre",
+    "uq_partido_nombre": "Ya existe un partido con ese nombre",
+    "uq_usuario_nombre_usuario": "Ya existe un usuario con ese nombre",
+    "uq_candidato_numero": "Ese número ya lo tiene otro candidato del partido en esta votación",
+    "pk_votante": "La cédula ya está en el padrón de esta votación",
+    "trg_voto_inmutable": "Un voto no puede modificarse ni eliminarse",
+    "trg_bitacora_inmutable": "La bitácora no puede modificarse ni eliminarse",
+}
+
+
 def registrar_handlers(app: FastAPI) -> None:
     """
     Registra en la aplicación FastAPI los manejadores de excepciones.
@@ -98,6 +116,7 @@ def registrar_handlers(app: FastAPI) -> None:
         )
         diag = getattr(original, "diag", None)
         restriccion = getattr(diag, "constraint_name", None)
+        mensaje = _MENSAJES_RESTRICCION.get(restriccion, mensaje)
         return JSONResponse(
             status_code=status_code,
             content=_construir_respuesta_error(

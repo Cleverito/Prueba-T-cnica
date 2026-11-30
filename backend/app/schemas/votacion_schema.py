@@ -73,6 +73,17 @@ class VotanteRegistrarResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class VotantesLoteRequest(BaseModel):
+    """Varias cédulas a la vez. El formato de cada una se revisa en el Service, para informar cuáles fallaron."""
+    cedulas: list[str] = Field(..., min_length=1, max_length=5000)
+
+
+class VotantesLoteResponse(BaseModel):
+    registradas: int
+    ya_registradas: list[str]
+    invalidas: list[str]
+
+
 class ParticipacionResponse(BaseModel):
     """
     Participación de una votación (vista vw_participacion). Solo conteos:

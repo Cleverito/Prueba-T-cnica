@@ -5,7 +5,9 @@ import RutaProtegida from "./components/RutaProtegida";
 import VotarPage from "./pages/VotarPage";
 import IngresarPage from "./pages/IngresarPage";
 import PanelPage from "./pages/PanelPage";
+import VotacionPage from "./pages/VotacionPage";
 import PartidosPage from "./pages/PartidosPage";
+import TestigosPage from "./pages/TestigosPage";
 import "./styles/global.css";
 
 function App() {
@@ -30,12 +32,30 @@ function App() {
                 }
               />
 
+              <Route
+                path="/votaciones/:id"
+                element={
+                  <RutaProtegida>
+                    <VotacionPage />
+                  </RutaProtegida>
+                }
+              />
+
               {/* Solo administrador */}
               <Route
                 path="/partidos"
                 element={
                   <RutaProtegida roles={["administrador"]}>
                     <PartidosPage />
+                  </RutaProtegida>
+                }
+              />
+
+              <Route
+                path="/testigos"
+                element={
+                  <RutaProtegida roles={["administrador"]}>
+                    <TestigosPage />
                   </RutaProtegida>
                 }
               />

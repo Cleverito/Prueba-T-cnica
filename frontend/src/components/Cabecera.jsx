@@ -29,9 +29,14 @@ function Cabecera() {
             </NavLink>
           )}
           {esAdmin && (
-            <NavLink to="/partidos" className={claseEnlace}>
-              Partidos
-            </NavLink>
+            <>
+              <NavLink to="/partidos" className={claseEnlace}>
+                Partidos
+              </NavLink>
+              <NavLink to="/testigos" className={claseEnlace}>
+                Testigos
+              </NavLink>
+            </>
           )}
           {usuario ? (
             <span className="sesion">

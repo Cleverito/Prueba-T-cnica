@@ -39,9 +39,9 @@ class RecursoDuplicado(ErrorDominio):
     """Se intentó crear algo que viola una restricción de unicidad. → HTTP 409."""
     codigo = "RECURSO_DUPLICADO"
 
-    def __init__(self, recurso: str, campo: str, valor):
+    def __init__(self, recurso: str, campo: str, valor, mensaje: str | None = None):
         super().__init__(
-            mensaje=f"Ya existe {recurso} con {campo} = {valor!r}",
+            mensaje=mensaje or f"Ya existe {recurso} con {campo} = {valor!r}",
             detalles={"recurso": recurso, "campo": campo, "valor": valor},
         )
 

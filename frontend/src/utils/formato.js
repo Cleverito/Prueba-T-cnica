@@ -32,3 +32,13 @@ export const ETIQUETA_ESTADO = {
   abierta: "Abierta",
   cerrada: "Cerrada",
 };
+
+/** Valor para un <input type="datetime-local"> a partir de una fecha de la API. */
+export function aCampoFecha(valor) {
+  return valor ? valor.slice(0, 16) : "";
+}
+
+/** Mensaje legible de un error de la API o de red. */
+export function mensajeError(err, porDefecto) {
+  return err?.codigo ? err.message : porDefecto;
+}

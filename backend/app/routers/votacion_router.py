@@ -13,6 +13,8 @@ from app.schemas.votacion_schema import (
     InscripcionResponse,
     VotanteRegistrarRequest,
     VotanteRegistrarResponse,
+    VotantesLoteRequest,
+    VotantesLoteResponse,
     ParticipacionResponse,
 )
 
@@ -115,6 +117,17 @@ def registrar_votante(
     service: VotacionService = Depends(get_votacion_service),
 ):
     return service.registrar_votante(votacion_id, datos.cedula, admin.id)
+
+
+@router.post("/{votacion_id}/votantes/lote", response_model=VotantesLoteResponse)
+def registrar_votantes_lote(
+    votacion_id: int,
+    datos: VotantesLoteRequest,
+    admin: Usuario = Depends(requiere_admin),
+    service: VotacionService = Depends(get_votacion_service),
+):
+    """Registra varias cédulas en el padrón en una sola transacción (hasta 5000)."""
+    return service.registrar_votantes_lote(votacion_id, datos.cedulas, admin.id)
 
 
 @router.get(

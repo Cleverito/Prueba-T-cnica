@@ -1,154 +1,134 @@
-import { useState, useEffect } from "react";
-import { partidosApi, ErrorApi } from "../services/api";
+import { useCallback, useEffect, useState } from "react";
+import { partidosApi, urlLogo } from "../services/api";
+import { mensajeError } from "../utils/formato";
 
+/**
+ * Catálogo de partidos (solo administrador). Un partido existe una sola vez
+ * y se inscribe en cada votación desde el detalle de la votación.
+ * No se puede eliminar un partido inscrito en alguna votación
+ * (fk_inscripcion_partido, ON DELETE RESTRICT).
+ */
 function PartidosPage() {
-  const [partidos, setPartidos] = useState([]);
+  const [partidos, setPartidos] = useState(null);
   const [nombreNuevo, setNombreNuevo] = useState("");
-  const [cargando, setCargando] = useState(true);
+  const [edicion, setEdicion] = useState(null); // { id, nombre }
   const [error, setError] = useState(null);
-  const [editandoId, setEditandoId] = useState(null);
-  const [nombreEdicion, setNombreEdicion] = useState("");
 
-  function cargarPartidos() {
-    setCargando(true);
+  const cargar = useCallback(() => {
     partidosApi
       .listar()
       .then(setPartidos)
-      .catch(() => setError("No se pudieron cargar los partidos."))
-      .finally(() => setCargando(false));
+      .catch((err) => setError(mensajeError(err, "No se pudieron cargar los partidos.")));
+  }, []);
+
+  useEffect(cargar, [cargar]);
+
+  async function ejecutar(accion, porDefecto) {
+    setError(null);
+    try {
+      await accion();
+      cargar();
+      return true;
+    } catch (err) {
+      setError(mensajeError(err, porDefecto));
+      return false;
+    }
   }
 
-  useEffect(cargarPartidos, []);
-
-  async function crearPartido(evento) {
+  async function crear(evento) {
     evento.preventDefault();
-    setError(null);
     if (!nombreNuevo.trim()) return;
-
-    try {
-      await partidosApi.crear(nombreNuevo.trim());
+    if (await ejecutar(() => partidosApi.crear(nombreNuevo.trim()), "No se pudo crear el partido.")) {
       setNombreNuevo("");
-      cargarPartidos();
-    } catch (err) {
-      setError(err instanceof ErrorApi ? err.message : "No se pudo crear el partido.");
     }
   }
 
-  async function guardarEdicion(id) {
-    setError(null);
-    try {
-      await partidosApi.actualizar(id, nombreEdicion.trim());
-      setEditandoId(null);
-      cargarPartidos();
-    } catch (err) {
-      setError(err instanceof ErrorApi ? err.message : "No se pudo actualizar el partido.");
+  async function guardar(evento) {
+    evento.preventDefault();
+    if (await ejecutar(() => partidosApi.actualizar(edicion.id, edicion.nombre.trim()), "No se pudo renombrar el partido.")) {
+      setEdicion(null);
     }
   }
 
-  async function eliminarPartido(id) {
-    setError(null);
-    try {
-      await partidosApi.eliminar(id);
-      cargarPartidos();
-    } catch (err) {
-      setError(err instanceof ErrorApi ? err.message : "No se pudo eliminar el partido.");
-    }
+  function eliminar(partido) {
+    if (!window.confirm(`¿Eliminar el partido «${partido.nombre}»?`)) return;
+    ejecutar(() => partidosApi.eliminar(partido.id), "No se pudo eliminar el partido.");
+  }
+
+  function subirLogo(partido, archivo) {
+    if (!archivo) return;
+    ejecutar(() => partidosApi.subirLogo(partido.id, archivo), "No se pudo subir el logo.");
   }
 
   return (
     <div>
-      <h2 style={{ marginBottom: "var(--espacio-md)" }}>Partidos políticos</h2>
+      <h2 className="titulo-pagina">Partidos políticos</h2>
+      <p className="texto-suave">
+        Cada partido se registra una vez y luego se inscribe en las votaciones en las que participa.
+        Un partido inscrito en alguna votación no se puede eliminar.
+      </p>
 
-      {error && <div className="mensaje-error">{error}</div>}
+      {error && <div className="mensaje-error" role="alert">{error}</div>}
 
-      <form onSubmit={crearPartido} style={{ display: "flex", gap: "var(--espacio-sm)", marginBottom: "var(--espacio-lg)" }}>
+      <form className="fila-formulario" onSubmit={crear}>
         <input
-          type="text"
+          aria-label="Nombre del nuevo partido"
+          placeholder="Nombre del nuevo partido"
           value={nombreNuevo}
           onChange={(e) => setNombreNuevo(e.target.value)}
-          placeholder="Nombre del nuevo partido"
-          style={{
-            flex: 1,
-            padding: "0.65rem 0.8rem",
-            border: "1.5px solid var(--color-linea)",
-            borderRadius: "2px",
-            fontFamily: "var(--fuente-cuerpo)",
-            fontSize: "1rem",
-          }}
+          maxLength={100}
         />
         <button type="submit" className="boton boton-primario">
           Registrar partido
         </button>
       </form>
 
-      {cargando ? (
-        <p className="cargando">Cargando partidos...</p>
-      ) : partidos.length === 0 ? (
-        <p style={{ color: "var(--color-tinta-suave)" }}>
-          Aún no hay partidos registrados. Usa el formulario para crear el primero.
-        </p>
-      ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr style={{ borderBottom: "2px solid var(--color-tinta)" }}>
-              <th style={{ textAlign: "left", padding: "0.5rem", fontFamily: "var(--fuente-mono)", fontSize: "0.75rem", textTransform: "uppercase" }}>
-                Nombre
-              </th>
-              <th style={{ width: "180px" }}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {partidos.map((partido) => (
-              <tr key={partido.id} style={{ borderBottom: "1px solid var(--color-linea)" }}>
-                <td style={{ padding: "0.6rem 0.5rem" }}>
-                  {editandoId === partido.id ? (
-                    <input
-                      type="text"
-                      value={nombreEdicion}
-                      onChange={(e) => setNombreEdicion(e.target.value)}
-                      style={{ padding: "0.4rem", border: "1px solid var(--color-linea)", width: "100%" }}
-                      autoFocus
-                    />
-                  ) : (
-                    partido.nombre
-                  )}
-                </td>
-                <td style={{ padding: "0.6rem 0.5rem", textAlign: "right", whiteSpace: "nowrap" }}>
-                  {editandoId === partido.id ? (
-                    <>
-                      <button className="boton" onClick={() => guardarEdicion(partido.id)} style={{ marginRight: "0.4rem", padding: "0.3rem 0.7rem", fontSize: "0.8rem" }}>
-                        Guardar
-                      </button>
-                      <button className="boton" onClick={() => setEditandoId(null)} style={{ padding: "0.3rem 0.7rem", fontSize: "0.8rem" }}>
-                        Cancelar
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className="boton"
-                        onClick={() => {
-                          setEditandoId(partido.id);
-                          setNombreEdicion(partido.nombre);
-                        }}
-                        style={{ marginRight: "0.4rem", padding: "0.3rem 0.7rem", fontSize: "0.8rem" }}
-                      >
-                        Editar
-                      </button>
-                      <button
-                        className="boton"
-                        onClick={() => eliminarPartido(partido.id)}
-                        style={{ padding: "0.3rem 0.7rem", fontSize: "0.8rem" }}
-                      >
-                        Eliminar
-                      </button>
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {!partidos && !error && <p className="cargando">Cargando partidos...</p>}
+      {partidos && (
+        <ul className="lista-simple lista-partidos">
+          {partidos.map((p) => (
+            <li key={p.id}>
+              {edicion?.id === p.id ? (
+                <form className="fila-formulario" onSubmit={guardar}>
+                  <input
+                    aria-label="Nuevo nombre"
+                    value={edicion.nombre}
+                    onChange={(e) => setEdicion((x) => ({ ...x, nombre: e.target.value }))}
+                    maxLength={100}
+                    required
+                  />
+                  <button type="submit" className="boton">Guardar</button>
+                  <button type="button" className="boton-enlace" onClick={() => setEdicion(null)}>
+                    Cancelar
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <span className="partido-nombre">
+                    {p.logo_url && <img src={urlLogo(p.logo_url)} alt="" className="logo-partido" />}
+                    {p.nombre}
+                  </span>
+                  <span className="acciones-fila">
+                    <label className="boton-enlace subir-logo">
+                      Logo
+                      <input
+                        type="file"
+                        accept=".png,.jpg,.jpeg,.svg,.webp"
+                        onChange={(e) => subirLogo(p, e.target.files[0])}
+                      />
+                    </label>
+                    <button className="boton-enlace" onClick={() => setEdicion({ id: p.id, nombre: p.nombre })}>
+                      Renombrar
+                    </button>
+                    <button className="boton-enlace" onClick={() => eliminar(p)}>
+                      Eliminar
+                    </button>
+                  </span>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
