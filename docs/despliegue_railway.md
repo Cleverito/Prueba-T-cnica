@@ -106,9 +106,9 @@ Ya dentro del contenedor:
 python -m app.crear_admin
 ```
 
-El comando pide el usuario y la contraseña (no la muestra en pantalla) y guarda solo su hash Argon2id.
+El comando pide el usuario y la contraseña (no la muestra en pantalla) y guarda solo su hash Argon2id. Si cargaste `03_datos.sql`, usa un nombre distinto de los que ya trae (`admin.leonardo`, `admin.registro`, `testigo.*`), porque el nombre de usuario es único.
 
-**B. Desde tu PC con Python.** En la carpeta `backend` del repositorio:
+**B. Desde tu PC con Python.** En **Símbolo del sistema** (cmd, no PowerShell), dentro de la carpeta `backend` del repositorio:
 
 ```
 pip install -r requirements.txt
