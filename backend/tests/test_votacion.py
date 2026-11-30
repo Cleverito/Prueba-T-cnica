@@ -153,14 +153,18 @@ def test_participacion_solo_entrega_conteos(client):
     assert CEDULA_1 not in str(data)
 
 
-def test_no_existe_endpoint_para_listar_el_padron():
-    """Verificación estructural: no hay GET que devuelva las cédulas de una votación."""
+def test_padron_solo_lo_consulta_el_administrador():
+    """
+    Verificación estructural (decisión 26): las rutas GET del padrón exigen
+    el rol de administrador; el testigo solo ve la participación en conteos.
+    """
+    from app.auth import requiere_admin
     from app.routers.votacion_router import router
 
-    rutas_get = {
-        route.path for route in router.routes if "GET" in route.methods
-    }
-    assert "/{votacion_id}/votantes" not in rutas_get
+    for route in router.routes:
+        if "GET" in route.methods and "/votantes" in route.path:
+            dependencias = {d.call for d in route.dependant.dependencies}
+            assert requiere_admin in dependencias, route.path
 
 
 def test_registrar_padron_en_lote(client):
@@ -196,3 +200,86 @@ def test_padron_en_lote_no_se_carga_en_votacion_cerrada(client):
     votacion = crear_votacion(client, estado="cerrada")
     r = client.post(f"/votaciones/{votacion['id']}/votantes/lote", json={"cedulas": [CEDULA_1]})
     assert r.status_code == 409
+
+
+# ── CRUD del padrón (Votante): solo administrador ──
+def test_listar_y_obtener_votantes_del_padron(client):
+    votacion = crear_votacion(client)
+    for cedula in ("1000000002", "1000000001"):
+        client.post(f"/votaciones/{votacion['id']}/votantes", json={"cedula": cedula})
+
+    r = client.get(f"/votaciones/{votacion['id']}/votantes")
+    assert r.status_code == 200
+    assert [v["cedula"] for v in r.json()] == ["1000000001", "1000000002"]  # ordenado
+    assert all(v["estado"] == "pendiente" for v in r.json())
+
+    r = client.get(f"/votaciones/{votacion['id']}/votantes/1000000001")
+    assert r.status_code == 200
+    assert r.json() == {"votacion_id": votacion["id"], "cedula": "1000000001", "estado": "pendiente"}
+    assert client.get(f"/votaciones/{votacion['id']}/votantes/1999999999").status_code == 404
+    assert client.get("/votaciones/999/votantes").status_code == 404
+
+
+def test_bloquear_y_desbloquear_votante(client):
+    votacion, partido, _ = escenario_abierto(client, cedulas=(CEDULA_1,))
+    url = f"/votaciones/{votacion['id']}/votantes/{CEDULA_1}"
+
+    r = client.put(url, json={"estado": "bloqueado"})
+    assert r.status_code == 200 and r.json()["estado"] == "bloqueado"
+    # Una cédula bloqueada no puede votar
+    assert votar(client, votacion["id"], CEDULA_1, partido_id=partido["id"]).status_code != 201
+
+    assert client.put(url, json={"estado": "pendiente"}).json()["estado"] == "pendiente"
+    assert votar(client, votacion["id"], CEDULA_1, partido_id=partido["id"]).status_code == 201
+
+
+def test_no_se_asigna_el_estado_voto_a_mano(client):
+    votacion = crear_votacion(client)
+    client.post(f"/votaciones/{votacion['id']}/votantes", json={"cedula": CEDULA_1})
+    r = client.put(f"/votaciones/{votacion['id']}/votantes/{CEDULA_1}", json={"estado": "voto"})
+    assert r.status_code == 422
+
+
+def test_cedula_que_ya_voto_no_se_modifica_ni_se_retira(client):
+    votacion, partido, _ = escenario_abierto(client, cedulas=(CEDULA_1,))
+    votar(client, votacion["id"], CEDULA_1, partido_id=partido["id"])
+    url = f"/votaciones/{votacion['id']}/votantes/{CEDULA_1}"
+
+    assert client.put(url, json={"estado": "bloqueado"}).status_code == 409
+    assert client.delete(url).status_code == 409
+    assert client.get(url).json()["estado"] == "voto"
+
+
+def test_retirar_votante_del_padron(client):
+    votacion = crear_votacion(client)
+    client.post(f"/votaciones/{votacion['id']}/votantes", json={"cedula": CEDULA_1})
+    url = f"/votaciones/{votacion['id']}/votantes/{CEDULA_1}"
+
+    r = client.delete(url)
+    assert r.status_code == 200
+    assert r.json()["mensaje"] == "Cédula retirada del padrón"
+    assert client.get(url).status_code == 404
+    assert client.delete(url).status_code == 404
+
+
+def test_padron_no_cambia_con_la_votacion_cerrada(client):
+    votacion = crear_votacion(client)
+    client.post(f"/votaciones/{votacion['id']}/votantes", json={"cedula": CEDULA_1})
+    cambiar_estado(client, votacion["id"], "abierta")
+    cambiar_estado(client, votacion["id"], "cerrada")
+    url = f"/votaciones/{votacion['id']}/votantes/{CEDULA_1}"
+    assert client.put(url, json={"estado": "bloqueado"}).status_code == 409
+    assert client.delete(url).status_code == 409
+
+
+def test_cambios_del_padron_quedan_en_bitacora_sin_la_cedula(client):
+    votacion = crear_votacion(client)
+    client.post(f"/votaciones/{votacion['id']}/votantes", json={"cedula": CEDULA_1})
+    url = f"/votaciones/{votacion['id']}/votantes/{CEDULA_1}"
+    client.put(url, json={"estado": "bloqueado"})
+    client.delete(url)
+
+    registros = client.get(f"/bitacora?votacion_id={votacion['id']}").json()
+    acciones = [(r["accion"], r["entidad"]) for r in registros]
+    assert ("modificar", "votante") in acciones and ("eliminar", "votante") in acciones
+    assert CEDULA_1 not in str(registros)

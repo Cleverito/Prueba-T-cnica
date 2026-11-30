@@ -197,9 +197,11 @@ export const resultadosApi = {
 export const usuariosApi = {
   listar: () => solicitar("GET", "/usuarios"),
   crearTestigo: (datos) => solicitar("POST", "/usuarios/testigos", datos),
+  obtener: (id) => solicitar("GET", `/usuarios/${id}`),
   cambiarVencimiento: (id, fechaVencimiento) =>
-    solicitar("PATCH", `/usuarios/${id}/vencimiento`, { fecha_vencimiento: fechaVencimiento }),
-  revocar: (id) => solicitar("POST", `/usuarios/${id}/revocar`),
+    solicitar("PUT", `/usuarios/${id}`, { fecha_vencimiento: fechaVencimiento }),
+  // Eliminación lógica: la cuenta vence en ese momento (ver usuario_router.py).
+  revocar: (id) => solicitar("DELETE", `/usuarios/${id}`),
 };
 
 export const bitacoraApi = {

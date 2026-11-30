@@ -4,9 +4,11 @@ import { mensajeError } from "../../utils/formato";
 
 /**
  * Resultados de la votación (vistas vw_resultados_partido y
- * vw_resultados_candidato). El administrador los ve en cualquier estado
- * (con la votación abierta son parciales); el testigo, solo cuando la
- * votación está cerrada (RF-14): la API responde 403 y aquí se explica.
+ * vw_resultados_candidato). Solo existen con la votación cerrada, para
+ * cualquier rol: antes la API responde 409. Así nadie puede cruzar el
+ * padrón (quién votó) con resultados que cambian voto a voto
+ * (docs/decisiones_diseno.md, punto 26). Mientras no está cerrada, la
+ * interfaz ni siquiera los pide y lo explica.
  *
  * Gráfico: una barra horizontal por partido, en una sola serie y un solo
  * color, con el valor al final de la barra. La tabla misma es la vista
@@ -14,51 +16,42 @@ import { mensajeError } from "../../utils/formato";
  */
 function ResultadosVotacion({ votacion }) {
   const [resultados, setResultados] = useState(null);
-  const [bloqueado, setBloqueado] = useState(null);
   const [error, setError] = useState(null);
-  const [cargando, setCargando] = useState(true);
+  const [cargando, setCargando] = useState(false);
+  const cerrada = votacion.estado === "cerrada";
 
   const cargar = useCallback(() => {
+    if (!cerrada) return;
     setCargando(true);
     resultadosApi
       .obtener(votacion.id)
       .then((r) => {
         setResultados(r);
-        setBloqueado(null);
         setError(null);
       })
-      .catch((err) => {
-        if (err.codigo === "ACCESO_DENEGADO") setBloqueado(err.message);
-        else setError(mensajeError(err, "No se pudieron cargar los resultados."));
-      })
+      .catch((err) => setError(mensajeError(err, "No se pudieron cargar los resultados.")))
       .finally(() => setCargando(false));
-  }, [votacion.id]);
+  }, [votacion.id, cerrada]);
 
-  useEffect(cargar, [cargar, votacion.estado]);
-
-  const parciales = votacion.estado === "abierta";
+  useEffect(cargar, [cargar]);
 
   return (
     <section className="seccion">
       <div className="encabezado-seccion">
         <div>
-          <h3>{parciales ? "Resultados parciales" : "Resultados"}</h3>
-          {parciales && !bloqueado && (
-            <p className="nota-mono">La votación sigue abierta: estos números todavía pueden cambiar.</p>
-          )}
+          <h3>Resultados</h3>
         </div>
-        {parciales && !bloqueado && (
-          <button className="boton" onClick={cargar} disabled={cargando}>
-            {cargando ? "Actualizando..." : "Actualizar"}
-          </button>
-        )}
       </div>
 
-      {bloqueado && <div className="aviso">{bloqueado}</div>}
+      {!cerrada && (
+        <div className="aviso">
+          Los resultados de «{votacion.nombre}» estarán disponibles cuando la votación se cierre.
+        </div>
+      )}
       {error && <div className="mensaje-error">{error}</div>}
-      {!resultados && cargando && !bloqueado && <p className="cargando">Contando votos...</p>}
+      {cerrada && !resultados && cargando && <p className="cargando">Contando votos...</p>}
 
-      {resultados && <TablaResultados resultados={resultados} />}
+      {cerrada && resultados && <TablaResultados resultados={resultados} />}
     </section>
   );
 }

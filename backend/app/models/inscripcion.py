@@ -11,7 +11,7 @@ class Inscripcion(Base):
     Entidad asociativa que resuelve la relación N:M entre votación y partido:
     un partido participa en una votación solo si está inscrito en ella.
 
-    Restricciones (database/01_ddl.sql):
+    Restricciones (sql/01_ddl.sql):
     - pk_inscripcion: (votacion_id, partido_id).
     - fk_inscripcion_votacion: ON DELETE CASCADE (sin votación no hay inscripción).
     - fk_inscripcion_partido: ON DELETE RESTRICT.

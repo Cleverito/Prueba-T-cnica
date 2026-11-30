@@ -10,11 +10,10 @@ from app.schemas.votante_schema import (
 router = APIRouter()
 
 
-# NOTA DE DISEÑO: este router intencionalmente NO expone GET /votantes
-# ni GET /votantes/{cedula}. La tabla Votante nunca se lista completa
-# vía API: eso comprometería el secreto del voto al permitir construir
-# el padrón completo de quién ha votado. Ver docs/decisiones_diseno.md.
-# El padrón lo registra el administrador en POST /votaciones/{id}/votantes.
+# NOTA DE DISEÑO: este router es el del votante (público) y solo verifica
+# una cédula antes de votar. El CRUD del padrón está en
+# /votaciones/{id}/votantes y es solo del administrador; ver
+# docs/decisiones_diseno.md, puntos 6 y 26.
 
 
 @router.post("/verificar", response_model=VotanteVerificarResponse)

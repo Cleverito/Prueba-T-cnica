@@ -28,3 +28,13 @@ class ResultadosResponse(BaseModel):
     estado: str
     total_votos: int
     por_partido: list[ResultadoPartido]
+
+
+class GanadorVotacion(BaseModel):
+    """Una fila de GET /resultados/ganadores: el partido con más votos de una votación cerrada."""
+    votacion_id: int
+    votacion: str
+    partido_id: int
+    partido: str
+    votos: int
+    empate: bool  # True si otro partido tiene los mismos votos en esa votación

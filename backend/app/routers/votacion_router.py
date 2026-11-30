@@ -13,6 +13,7 @@ from app.schemas.votacion_schema import (
     InscripcionResponse,
     VotanteRegistrarRequest,
     VotanteRegistrarResponse,
+    VotanteEstadoUpdate,
     VotantesLoteRequest,
     VotantesLoteResponse,
     ParticipacionResponse,
@@ -23,9 +24,9 @@ router = APIRouter()
 # Consultas: administrador o testigo. Cambios: solo administrador.
 LECTURA = [Depends(requiere_usuario)]
 
-# NOTA DE DISEÑO: el padrón se registra cédula por cédula y NUNCA se lista.
-# No existe GET /votaciones/{id}/votantes: la participación se consulta
-# solo como conteos (vw_participacion). Ver docs/decisiones_diseno.md.
+# NOTA DE DISEÑO: el padrón (cédulas y su estado) solo lo consulta el
+# administrador. El testigo ve la participación como conteos
+# (vw_participacion). Ver docs/decisiones_diseno.md, puntos 6 y 26.
 
 
 @router.get("", response_model=list[VotacionResponse], dependencies=LECTURA)
@@ -109,6 +110,50 @@ def retirar_partido(
 
 
 # ── Padrón y participación ──
+@router.get("/{votacion_id}/votantes", response_model=list[VotanteRegistrarResponse])
+def listar_votantes(
+    votacion_id: int,
+    admin: Usuario = Depends(requiere_admin),
+    service: VotacionService = Depends(get_votacion_service),
+):
+    """Padrón de la votación, ordenado por cédula. Solo administrador."""
+    return service.listar_votantes(votacion_id)
+
+
+@router.get("/{votacion_id}/votantes/{cedula}", response_model=VotanteRegistrarResponse)
+def obtener_votante(
+    votacion_id: int,
+    cedula: str,
+    admin: Usuario = Depends(requiere_admin),
+    service: VotacionService = Depends(get_votacion_service),
+):
+    return service.obtener_votante(votacion_id, cedula)
+
+
+@router.put("/{votacion_id}/votantes/{cedula}", response_model=VotanteRegistrarResponse)
+def cambiar_estado_votante(
+    votacion_id: int,
+    cedula: str,
+    datos: VotanteEstadoUpdate,
+    admin: Usuario = Depends(requiere_admin),
+    service: VotacionService = Depends(get_votacion_service),
+):
+    """Bloquea o desbloquea una cédula que aún no ha votado (votación no cerrada)."""
+    return service.cambiar_estado_votante(votacion_id, cedula, datos.estado, admin.id)
+
+
+@router.delete("/{votacion_id}/votantes/{cedula}", status_code=200)
+def eliminar_votante(
+    votacion_id: int,
+    cedula: str,
+    admin: Usuario = Depends(requiere_admin),
+    service: VotacionService = Depends(get_votacion_service),
+):
+    """Retira una cédula del padrón si aún no ha votado (votación no cerrada)."""
+    service.eliminar_votante(votacion_id, cedula, admin.id)
+    return {"mensaje": "Cédula retirada del padrón"}
+
+
 @router.post("/{votacion_id}/votantes", response_model=VotanteRegistrarResponse, status_code=201)
 def registrar_votante(
     votacion_id: int,

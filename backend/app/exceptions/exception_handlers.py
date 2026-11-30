@@ -60,7 +60,7 @@ def _construir_respuesta_error(codigo: str, mensaje: str, detalles: dict) -> dic
     }
 
 
-# Errores de integridad que rechaza la propia base de datos (database/01_ddl.sql),
+# Errores de integridad que rechaza la propia base de datos (sql/01_ddl.sql),
 # identificados por su código SQLSTATE. Normalmente los Services los evitan
 # antes de escribir; si alguno llega hasta PostgreSQL (por ejemplo, dos
 # solicitudes simultáneas), se responde con un error claro en vez de un 500.

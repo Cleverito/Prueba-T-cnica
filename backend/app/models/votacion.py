@@ -26,7 +26,7 @@ class Votacion(Base):
     Proceso electoral independiente: agrupa partidos inscritos, candidatos,
     padrón de votantes y votos, con un conteo separado del de las demás.
 
-    La estructura y las restricciones viven en database/01_ddl.sql (fuente
+    La estructura y las restricciones viven en sql/01_ddl.sql (fuente
     de verdad). Este modelo solo mapea las columnas para usarlas desde Python:
     - uq_votacion_nombre: el nombre no se repite.
     - chk_votacion_fechas: fecha_cierre > fecha_inicio.

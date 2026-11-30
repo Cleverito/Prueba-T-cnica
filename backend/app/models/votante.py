@@ -23,15 +23,15 @@ class Votante(Base):
     Sirve únicamente para controlar que cada cédula vote una sola vez en esa
     votación. NO tiene relación con la tabla Voto (secreto del voto).
 
-    Restricciones (database/01_ddl.sql):
+    Restricciones (sql/01_ddl.sql):
     - pk_votante: (votacion_id, cedula). La misma cédula puede estar en el
       padrón de varias votaciones, pero solo una vez en cada una.
     - chk_votante_cedula: solo dígitos, de 6 a 10.
     - chk_votante_estado: pendiente, voto o bloqueado (DEFAULT 'pendiente').
     - fk_votante_votacion: ON DELETE CASCADE.
 
-    Esta tabla NUNCA se expone completa vía API: no hay endpoint que liste
-    el padrón ni que devuelva el estado de una cédula ajena.
+    Solo el administrador consulta el padrón por la API. El testigo ve la
+    participación únicamente como conteos (vw_participacion).
     """
 
     __tablename__ = "votante"

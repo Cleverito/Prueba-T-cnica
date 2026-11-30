@@ -63,7 +63,7 @@ def test_revocar_testigo_bloquea_el_inicio_de_sesion_y_su_token(client, testigo)
     assert testigo.get("/partidos").status_code == 200
     id_testigo = client.get("/usuarios").json()[-1]["id"]
 
-    r = client.post(f"/usuarios/{id_testigo}/revocar")
+    r = client.delete(f"/usuarios/{id_testigo}")
     assert r.status_code == 200
 
     assert testigo.get("/partidos").status_code == 401
@@ -71,14 +71,14 @@ def test_revocar_testigo_bloquea_el_inicio_de_sesion_y_su_token(client, testigo)
 
 
 def test_no_se_revoca_un_administrador(client):
-    r = client.post("/usuarios/1/revocar")
+    r = client.delete("/usuarios/1")
     assert r.status_code == 409
 
 
 def test_cambiar_vencimiento_de_testigo(client):
     testigo = _crear_testigo(client).json()
-    r = client.patch(f"/usuarios/{testigo['id']}/vencimiento",
-                     json={"fecha_vencimiento": "2098-06-30T12:00:00"})
+    r = client.put(f"/usuarios/{testigo['id']}",
+                   json={"fecha_vencimiento": "2098-06-30T12:00:00"})
     assert r.status_code == 200
     assert r.json()["fecha_vencimiento"].startswith("2098-06-30")
 
@@ -93,5 +93,27 @@ def test_listado_de_usuarios_no_incluye_hashes(client, testigo):
 def test_testigo_vencido_no_inicia_sesion(client):
     """Una cuenta cuyo vencimiento ya pasó se rechaza igual que una revocada."""
     testigo = _crear_testigo(client).json()
-    client.post(f"/usuarios/{testigo['id']}/revocar")
+    client.delete(f"/usuarios/{testigo['id']}")
     assert _login(cliente_con_token(None), "testigo.ana", "clave-segura-1").status_code == 401
+
+
+def test_obtener_usuario_por_id(client):
+    testigo = _crear_testigo(client).json()
+    r = client.get(f"/usuarios/{testigo['id']}")
+    assert r.status_code == 200
+    assert r.json()["nombre_usuario"] == "testigo.ana"
+    assert "contrasena_hash" not in r.json()
+
+
+def test_usuario_inexistente_da_404(client):
+    assert client.get("/usuarios/999").status_code == 404
+    assert client.put("/usuarios/999", json={"fecha_vencimiento": "2098-01-01T00:00:00"}).status_code == 404
+    assert client.delete("/usuarios/999").status_code == 404
+
+
+def test_revocar_es_eliminacion_logica(client):
+    """DELETE no borra la fila: la cuenta queda listada con su vencimiento en el pasado."""
+    testigo = _crear_testigo(client).json()
+    assert client.delete(f"/usuarios/{testigo['id']}").json()["mensaje"] == "Cuenta de testigo revocada"
+    r = client.get(f"/usuarios/{testigo['id']}")
+    assert r.status_code == 200

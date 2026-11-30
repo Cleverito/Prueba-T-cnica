@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 
 # Importar el paquete de modelos registra las 8 tablas en SQLAlchemy.
-# Las tablas NO se crean desde aquí: la estructura vive en database/*.sql
+# Las tablas NO se crean desde aquí: la estructura vive en sql/*.sql
 # (fuente de verdad), que Docker carga al crear la base.
 from app import models  # noqa: F401
 

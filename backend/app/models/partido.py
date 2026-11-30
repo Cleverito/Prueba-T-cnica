@@ -9,7 +9,7 @@ class Partido(Base):
     Partido político. Existe una sola vez en el sistema y se inscribe en
     cada votación en la que participa (tabla inscripcion).
 
-    Restricciones (database/01_ddl.sql):
+    Restricciones (sql/01_ddl.sql):
     - uq_partido_nombre: el nombre es único en todo el sistema.
     - chk_partido_logo_url: el logo es opcional; si existe, es una URL
       http(s) o una ruta /static/logos/ de un archivo subido a la API.

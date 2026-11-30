@@ -26,21 +26,32 @@ def crear_testigo(
     )
 
 
-@router.patch("/{usuario_id}/vencimiento", response_model=UsuarioResponse)
+@router.get("/{usuario_id}", response_model=UsuarioResponse)
+def obtener_usuario(usuario_id: int, service: UsuarioService = Depends(get_usuario_service)):
+    return service.obtener_por_id(usuario_id)
+
+
+@router.put("/{usuario_id}", response_model=UsuarioResponse)
 def cambiar_vencimiento(
     usuario_id: int,
     datos: VencimientoUpdate,
     admin: Usuario = Depends(requiere_admin),
     service: UsuarioService = Depends(get_usuario_service),
 ):
+    """Cambia la fecha de vencimiento de una cuenta de testigo (lo único editable)."""
     return service.cambiar_vencimiento(usuario_id, datos.fecha_vencimiento, admin.id)
 
 
-@router.post("/{usuario_id}/revocar", response_model=UsuarioResponse)
+@router.delete("/{usuario_id}", status_code=200)
 def revocar_testigo(
     usuario_id: int,
     admin: Usuario = Depends(requiere_admin),
     service: UsuarioService = Depends(get_usuario_service),
 ):
-    """La cuenta vence en este momento: no puede iniciar sesión y su token deja de servir."""
-    return service.revocar(usuario_id, admin.id)
+    """
+    Eliminación lógica: la cuenta vence en este momento, no puede iniciar
+    sesión y su token deja de servir. La fila se conserva para que la
+    bitácora y la lista de cuentas muestren quién tuvo acceso y hasta cuándo.
+    """
+    service.revocar(usuario_id, admin.id)
+    return {"mensaje": "Cuenta de testigo revocada"}

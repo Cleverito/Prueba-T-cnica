@@ -13,7 +13,7 @@ class Bitacora(Base):
     Se mapea ahora para que el modelo refleje las 8 tablas; el registro
     automático de cada acción llega junto con la autenticación.
 
-    Restricciones (database/01_ddl.sql):
+    Restricciones (sql/01_ddl.sql):
     - fk_bitacora_usuario: ON DELETE RESTRICT (no se borra un usuario con actividad).
     - fk_bitacora_votacion: ON DELETE SET NULL (el registro sobrevive a la votación).
     - chk_bitacora_accion y chk_bitacora_entidad: valores permitidos.

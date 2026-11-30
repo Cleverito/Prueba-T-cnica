@@ -156,7 +156,7 @@ export const nodos = {
     pregunta: "¿Cuándo se conocen los resultados?",
     respuesta: [
       "Cuando la votación se cierra. A partir de ese momento el administrador y los testigos pueden consultar el conteo por partido y por candidato.",
-      "Mientras está abierta, los testigos no ven resultados parciales.",
+      "Mientras está abierta nadie ve resultados parciales, ni siquiera el administrador: así nadie puede deducir por quién votó cada persona.",
     ],
     siguientes: ["cierre", "menu"],
   },

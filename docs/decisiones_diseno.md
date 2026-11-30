@@ -35,13 +35,13 @@ Se reconoce una limitación: la correlación temporal entre el cambio de estado 
 
 En la versión anterior cualquier cédula se registraba sola al primer intento de verificación. Con varias votaciones independientes eso ya no basta: cada votación tiene su propio padrón de personas habilitadas. Ahora el administrador registra las cédulas en `POST /votaciones/{id}/votantes` (RF-08) y `POST /votantes/verificar` solo consulta, nunca registra.
 
-La clave primaria compuesta `pk_votante (votacion_id, cedula)` permite que una misma cédula esté en el padrón de varias votaciones, pero solo una vez en cada una. El padrón nunca se lista por la API: la participación se consulta como conteos (`vw_participacion`).
+La clave primaria compuesta `pk_votante (votacion_id, cedula)` permite que una misma cédula esté en el padrón de varias votaciones, pero solo una vez en cada una. El padrón (cédulas y estado) solo lo consulta el administrador; el testigo ve la participación como conteos (`vw_participacion`). En una versión anterior el padrón no se listaba por ninguna vía; el punto 26 explica por qué ahora sí y qué se cambió para que siga siendo seguro.
 
 ## 7. ¿Qué significan los estados del votante y por qué ya no hay bloqueo por tiempo?
 
 El votante puede estar `pendiente`, `voto` o `bloqueado`. La versión anterior bloqueaba de forma "perezosa" una cédula que se registraba sola y no votaba en 5 minutos, usando `hora_registro`. Ese mecanismo existía porque cualquiera podía registrar una cédula; con un padrón cargado por el administrador deja de ser necesario, así que se retiraron `hora_registro` y la variable `TIEMPO_LIMITE_VOTO_MINUTOS`.
 
-El estado `bloqueado` queda reservado para que un administrador inhabilite una cédula del padrón (todavía no hay un endpoint para hacerlo).
+El estado `bloqueado` lo asigna el administrador con `PUT /votaciones/{id}/votantes/{cedula}` para inhabilitar una cédula que aún no ha votado; con el mismo endpoint la vuelve a `pendiente`. El estado `voto` no se puede asignar a mano: solo lo pone el registro del voto (RN-13).
 
 ## 8. ¿Por qué un "voto nulo" por doble marcación no se modela en la base de datos?
 
@@ -89,11 +89,11 @@ El repositorio nació como solución de una prueba técnica y hoy tiene tres ram
 
 ## 15. ¿Por qué el esquema vive en scripts SQL y no en `create_all` de SQLAlchemy?
 
-Antes, `Base.metadata.create_all` creaba las tablas al arrancar la API. Tenía dos problemas: no modifica tablas que ya existen (los cambios del esquema nunca llegaban a una base con datos) y escondía el DDL dentro del código Python. Ahora la estructura vive en `database/01_ddl.sql` y `database/02_vistas.sql`, los mismos scripts que documenta el diccionario de datos del curso:
+Antes, `Base.metadata.create_all` creaba las tablas al arrancar la API. Tenía dos problemas: no modifica tablas que ya existen (los cambios del esquema nunca llegaban a una base con datos) y escondía el DDL dentro del código Python. Ahora la estructura vive en `sql/01_ddl.sql` y `sql/02_vistas.sql`, los mismos scripts que documenta el diccionario de datos del curso:
 
 - Docker los ejecuta al crear la base por primera vez.
 - Los tests los cargan antes de correr.
-- Los cambios sobre una base existente van en `database/migraciones/`.
+- Los cambios sobre una base existente van en `sql/migraciones/`.
 
 Los modelos de SQLAlchemy solo mapean columnas para usarlas desde Python; no definen ni crean tablas. Se consideró Alembic, pero los scripts SQL dejan el DDL legible y evaluable como parte del curso.
 
@@ -127,7 +127,7 @@ Los administradores no se crean por la API (sería necesario un administrador pa
 
 La bitácora necesita saber qué usuario hizo cada acción, y ese dato viene del token, no de la base. Con un trigger habría que pasarlo a la sesión de PostgreSQL en cada transacción (`SET LOCAL`), una pieza más fácil de olvidar. En su lugar, cada Service agrega el registro a la misma transacción que la acción y confirma una sola vez: o quedan ambos, o ninguno. Para eso los repositorios hacen `flush()` y solo el Service hace `commit()`.
 
-Dos reglas de privacidad: el voto no deja registro (registrarlo, con su hora, permitiría correlacionarlo con quien acababa de votar), y el registro de una cédula en el padrón no guarda el número, porque el testigo puede leer la bitácora y el padrón nunca se expone.
+Dos reglas de privacidad: el voto no deja registro (registrarlo, con su hora, permitiría correlacionarlo con quien acababa de votar), y el registro de una cédula en el padrón no guarda el número, porque el testigo puede leer la bitácora y el padrón es solo del administrador.
 
 ## 23. ¿Por qué la inmutabilidad de votos y bitácora se protege con triggers?
 
@@ -148,3 +148,9 @@ La clave primaria compuesta `pk_votante` decide qué es un duplicado, y `RETURNI
 ## 25. ¿Cómo se comunican al usuario las restricciones de la base?
 
 Cuando una restricción de la base rechaza una escritura, la API responde con un mensaje legible (por ejemplo, para `chk_usuario_vencimiento`, "La fecha de vencimiento debe ser posterior al momento de crear la cuenta") y además entrega el nombre técnico en `detalles.restriccion`. Así la interfaz muestra un mensaje comprensible y, al mismo tiempo, queda trazable qué restricción del DDL actuó. Esto se ve, por ejemplo, al crear un testigo con una fecha de vencimiento pasada.
+
+## 26. ¿Por qué nadie ve resultados antes del cierre?
+
+Los lineamientos del curso piden CRUD completo en al menos cinco entidades, y el padrón (`votante`) es la entidad natural para completarlo: el administrador necesita consultar quién está habilitado, bloquear una cédula o retirarla si se registró por error. El problema era el secreto del voto. Si el administrador ve el padrón con sus estados y, al mismo tiempo, resultados parciales mientras la votación está abierta, puede consultar ambos antes y después de un voto: ve qué cédula pasó a `voto` y qué partido sumó uno, y deduce por quién votó esa persona.
+
+Se cerró ese cruce por el lado de los resultados: con la votación abierta, `GET /resultados` responde 409 para todos los roles, como en una elección real, donde nadie conoce el conteo hasta el cierre. La participación sigue visible durante la jornada, pero solo como conteos (`vw_participacion`). El padrón queda solo para el administrador, y sus cambios se registran en la bitácora sin la cédula. Una cédula que ya votó no se puede bloquear ni retirar, y ningún cambio del padrón se permite con la votación cerrada.

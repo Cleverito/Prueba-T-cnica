@@ -30,7 +30,8 @@ def _rutas(metodos):
 
 def _url(path):
     return path.replace("{votacion_id}", "1").replace("{partido_id}", "1") \
-               .replace("{candidato_id}", "1").replace("{usuario_id}", "1")
+               .replace("{candidato_id}", "1").replace("{usuario_id}", "1") \
+               .replace("{cedula}", "1012345678")
 
 
 ESCRITURAS = sorted(set(_rutas({"POST", "PUT", "PATCH", "DELETE"})) - ESCRITURAS_PUBLICAS)
@@ -101,13 +102,28 @@ def test_votante_sin_cuenta_puede_ver_el_tarjeton_verificar_y_votar(client, anon
     assert votar(anonimo, votacion["id"], CEDULA_1, partido_id=partido["id"]).status_code == 201
 
 
-# ── RF-14: resultados del testigo solo con la votación cerrada ──
-def test_testigo_ve_resultados_solo_con_la_votacion_cerrada(client, testigo):
+# ── RF-14: resultados solo con la votación cerrada, para todos los roles ──
+def test_nadie_ve_resultados_antes_del_cierre(client, testigo):
+    """
+    Ni el testigo ni el administrador ven resultados con la votación abierta:
+    así nadie puede cruzar el padrón (quién votó) con resultados que cambian
+    voto a voto (docs/decisiones_diseno.md, punto 26).
+    """
     votacion, _, _ = escenario_abierto(client)
     url = f"/resultados?votacion_id={votacion['id']}"
 
-    assert testigo.get(url).status_code == 403
-    assert client.get(url).status_code == 200  # el administrador sí
+    assert testigo.get(url).status_code == 409
+    assert client.get(url).status_code == 409
 
     cambiar_estado(client, votacion["id"], "cerrada")
     assert testigo.get(url).status_code == 200
+    assert client.get(url).status_code == 200
+
+
+def test_testigo_no_consulta_el_padron(client, testigo):
+    """El padrón (cédulas y estado) es solo del administrador; el testigo ve conteos."""
+    votacion = crear_votacion(client)
+    client.post(f"/votaciones/{votacion['id']}/votantes", json={"cedula": CEDULA_1})
+    assert testigo.get(f"/votaciones/{votacion['id']}/votantes").status_code == 403
+    assert testigo.get(f"/votaciones/{votacion['id']}/votantes/{CEDULA_1}").status_code == 403
+    assert testigo.get(f"/votaciones/{votacion['id']}/participacion").status_code == 200

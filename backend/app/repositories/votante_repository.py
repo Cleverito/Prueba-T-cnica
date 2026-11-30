@@ -1,9 +1,10 @@
 """
 Repository de Votante (padrón de cada votación).
 
-IMPORTANTE: este repository nunca debe usarse para listar cédulas
-(no existe un método listar intencionalmente). Cualquier consulta aquí
-es puntual, por votación y cédula, nunca un volcado del padrón.
+El padrón solo lo consulta el administrador (los routers lo exigen). Listarlo
+no compromete el secreto del voto porque nadie ve resultados mientras la
+votación está abierta: no hay forma de cruzar "esta cédula pasó a votó" con
+"este partido sumó un voto" (docs/decisiones_diseno.md, puntos 6 y 26).
 """
 
 from sqlalchemy.dialects.postgresql import insert
@@ -16,8 +17,25 @@ class VotanteRepository:
     def __init__(self, db: Session):
         self.db = db
 
+    def listar(self, votacion_id: int) -> list[Votante]:
+        return (
+            self.db.query(Votante)
+            .filter(Votante.votacion_id == votacion_id)
+            .order_by(Votante.cedula)
+            .all()
+        )
+
     def obtener(self, votacion_id: int, cedula: str) -> Votante | None:
         return self.db.get(Votante, (votacion_id, cedula))
+
+    def cambiar_estado(self, votante: Votante, estado: str) -> Votante:
+        votante.estado = estado
+        self.db.flush()
+        return votante
+
+    def eliminar(self, votante: Votante) -> None:
+        self.db.delete(votante)
+        self.db.flush()
 
     def obtener_para_votar(self, votacion_id: int, cedula: str) -> Votante | None:
         """

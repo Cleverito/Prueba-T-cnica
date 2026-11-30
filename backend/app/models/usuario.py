@@ -21,7 +21,7 @@ class Usuario(Base):
     Se mapea ahora para que el modelo refleje las 8 tablas; la autenticación
     con JWT y la gestión de cuentas llegan en la siguiente etapa.
 
-    Restricciones (database/01_ddl.sql):
+    Restricciones (sql/01_ddl.sql):
     - uq_usuario_nombre_usuario y chk_usuario_nombre_usuario (4 a 50
       caracteres: letras, dígitos, punto, guion y guion bajo).
     - chk_usuario_hash: se guarda solo el hash de la contraseña.

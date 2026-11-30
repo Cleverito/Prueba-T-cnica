@@ -10,7 +10,7 @@ class Voto(Base):
     """
     Voto emitido en una votación, a un candidato o directamente a un partido.
 
-    Restricciones (database/01_ddl.sql):
+    Restricciones (sql/01_ddl.sql):
     - fk_voto_inscripcion: (votacion_id, partido_id) debe existir en
       inscripcion: no se puede votar por un partido no inscrito.
     - fk_voto_candidato: si hay candidato, (candidato_id, votacion_id,

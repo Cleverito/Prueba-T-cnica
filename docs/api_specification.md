@@ -66,11 +66,12 @@ Las validaciones de formato de Pydantic (ej. tipo de dato incorrecto, campo falt
 | Método | Endpoint | Body | Status éxito | Errores posibles |
 |---|---|---|---|---|
 | GET | `/usuarios` | — | 200 | — |
+| GET | `/usuarios/{id}` | — | 200 | 404 |
 | POST | `/usuarios/testigos` | `{ "nombre_usuario": string, "contrasena": string (mín. 8), "fecha_vencimiento": datetime }` | 201 | 409 (nombre duplicado), 400 (vencimiento no posterior a la creación, `chk_usuario_vencimiento`), 422 |
-| PATCH | `/usuarios/{id}/vencimiento` | `{ "fecha_vencimiento": datetime }` | 200 | 404, 409 (no es testigo), 400 |
-| POST | `/usuarios/{id}/revocar` | — | 200 | 404, 409 (no es testigo) |
+| PUT | `/usuarios/{id}` | `{ "fecha_vencimiento": datetime }` | 200 | 404, 409 (no es testigo), 400 |
+| DELETE | `/usuarios/{id}` | — | 200 | 404, 409 (no es testigo) |
 
-Revocar vence la cuenta en ese momento: no vuelve a iniciar sesión y su token deja de funcionar en la siguiente solicitud. La fila se conserva porque la bitácora puede referenciarla.
+`DELETE` es una eliminación lógica: revoca la cuenta, que vence en ese momento: no vuelve a iniciar sesión y su token deja de funcionar en la siguiente solicitud. La fila se conserva porque la bitácora puede referenciarla.
 
 ## Tarjetón (público)
 
@@ -101,13 +102,17 @@ Una votación nace en `borrador`; su estado solo avanza `borrador → abierta �
 | GET | `/votaciones/{id}/partidos` | — | 200 | 404 |
 | POST | `/votaciones/{id}/partidos` | `{ "partido_id": int }` | 201 | 404, 409 (ya inscrito o votación fuera de borrador) |
 | DELETE | `/votaciones/{id}/partidos/{partido_id}` | — | 200 | 404, 409 (votación fuera de borrador) |
+| GET | `/votaciones/{id}/votantes` | — (solo administrador) | 200 | 404 |
+| GET | `/votaciones/{id}/votantes/{cedula}` | — (solo administrador) | 200 | 404 |
 | POST | `/votaciones/{id}/votantes` | `{ "cedula": string }` (6 a 10 dígitos) | 201 | 404, 409 (cédula ya registrada o votación cerrada), 422 (formato) |
+| PUT | `/votaciones/{id}/votantes/{cedula}` | `{ "estado": "pendiente" \| "bloqueado" }` | 200 | 404, 409 (ya votó o votación cerrada), 422 |
+| DELETE | `/votaciones/{id}/votantes/{cedula}` | — | 200 | 404, 409 (ya votó o votación cerrada) |
 | POST | `/votaciones/{id}/votantes/lote` | `{ "cedulas": [string, ...] }` (hasta 5000) | 200 | 404, 409 (votación cerrada) |
 | GET | `/votaciones/{id}/participacion` | — | 200 | 404 |
 
 El registro en lote usa una sola transacción y responde `{ "registradas": int, "ya_registradas": [...], "invalidas": [...] }`: las cédulas con formato inválido no se envían a la base, las repetidas en la lista cuentan una vez y las que ya estaban en el padrón se informan sin error. Deja un solo registro en la bitácora, sin números de cédula.
 
-Al eliminar una votación en borrador se eliminan en cascada sus inscripciones, candidatos y padrón. No existe ningún endpoint que liste el padrón: `participacion` devuelve solo conteos.
+Al eliminar una votación en borrador se eliminan en cascada sus inscripciones, candidatos y padrón. El padrón (cédulas y estado) solo lo consulta el administrador; el testigo usa `participacion`, que devuelve solo conteos. Los cambios del padrón quedan en la bitácora sin el número de cédula.
 
 ```json
 { "votacion_id": 3, "votacion": "Elección gremial 2026", "estado": "abierta",
@@ -157,13 +162,14 @@ La `cedula` se envía como query parameter, no en el body, porque no forma parte
 |---|---|---|---|---|
 | POST | `/votantes/verificar` | `{ "votacion_id": int, "cedula": string }` | 200 | `{ "puede_votar": bool, "mensaje": string }` |
 
-Público. Solo consulta: no agrega la cédula al padrón (eso lo hace el administrador en `POST /votaciones/{id}/votantes`). Devuelve 404 si la votación no existe. No existe ningún endpoint que liste votantes.
+Público. Solo consulta: no agrega la cédula al padrón (eso lo hace el administrador en `POST /votaciones/{id}/votantes`). Devuelve 404 si la votación no existe.
 
 ## Resultados
 
 | Método | Endpoint | Status éxito | Respuesta |
 |---|---|---|---|
-| GET | `/resultados?votacion_id=` | 200 (404 si la votación no existe; 403 para el testigo si la votación no está cerrada) | Conteo agregado jerárquico de esa votación |
+| GET | `/resultados?votacion_id=` | 200 (404 si la votación no existe; 409 para cualquier rol si la votación no está cerrada) | Conteo agregado jerárquico de esa votación |
+| GET | `/resultados/ganadores` | 200 | Partido con más votos en cada votación cerrada, con `empate: true` si hay varios (subconsulta correlacionada sobre `vw_resultados_partido`) |
 
 ```json
 {

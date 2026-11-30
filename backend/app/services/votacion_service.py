@@ -8,13 +8,15 @@ Reglas de negocio que viven aquí (documento del proyecto, Tabla 6):
 - Los partidos solo se inscriben o retiran mientras la votación está en
   borrador (la oferta electoral no cambia una vez abierta).
 - RF-08: el padrón se registra antes del cierre; una cédula solo una vez
-  por votación (pk_votante).
+  por votación (pk_votante). Una cédula que ya votó no se modifica ni se
+  retira del padrón; las demás pueden bloquearse, desbloquearse o retirarse
+  mientras la votación no esté cerrada.
 - RF-16: cada acción queda en la bitácora, en la misma transacción.
 """
 
 from app.models.votacion import Votacion, EstadoVotacion
 from app.models.inscripcion import Inscripcion
-from app.models.votante import Votante
+from app.models.votante import Votante, EstadoVotante
 from app.repositories.votacion_repository import VotacionRepository
 from app.repositories.partido_repository import PartidoRepository
 from app.repositories.votante_repository import VotanteRepository
@@ -199,6 +201,55 @@ class VotacionService:
             "ya_registradas": ya_registradas,
             "invalidas": invalidas,
         }
+
+    # ── Padrón: consulta, cambio de estado y retiro ──
+    def listar_votantes(self, votacion_id: int) -> list[Votante]:
+        self.obtener_por_id(votacion_id)
+        return self.votante_repository.listar(votacion_id)
+
+    def obtener_votante(self, votacion_id: int, cedula: str) -> Votante:
+        self.obtener_por_id(votacion_id)
+        votante = self.votante_repository.obtener(votacion_id, cedula)
+        if votante is None:
+            raise RecursoNoEncontrado("Votante", cedula)
+        return votante
+
+    def _votante_modificable(self, votacion_id: int, cedula: str, accion: str):
+        """Reglas comunes de PUT y DELETE: votación no cerrada y cédula que no ha votado."""
+        votacion = self.obtener_por_id(votacion_id)
+        if votacion.estado == EstadoVotacion.CERRADA:
+            raise OperacionNoPermitida(
+                mensaje=f"No se puede {accion} una cédula: la votación '{votacion.nombre}' está cerrada",
+                detalles={"votacion_id": votacion_id},
+            )
+        votante = self.votante_repository.obtener(votacion_id, cedula)
+        if votante is None:
+            raise RecursoNoEncontrado("Votante", cedula)
+        if votante.estado == EstadoVotante.VOTO:
+            raise OperacionNoPermitida(
+                mensaje=f"No se puede {accion} una cédula que ya votó",
+                detalles={"votacion_id": votacion_id},
+            )
+        return votacion, votante
+
+    def cambiar_estado_votante(self, votacion_id: int, cedula: str, estado: str,
+                               usuario_id: int) -> Votante:
+        votacion, votante = self._votante_modificable(votacion_id, cedula, "modificar")
+        anterior = votante.estado
+        if anterior != estado:
+            self.votante_repository.cambiar_estado(votante, estado)
+            # Sin la cédula: el testigo lee la bitácora (ver registrar_votante).
+            self.bitacora.registrar(usuario_id, "modificar", "votante", votacion_id,
+                                    f"Una cédula del padrón de '{votacion.nombre}' pasó de {anterior} a {estado}")
+        self.db.commit()
+        return votante
+
+    def eliminar_votante(self, votacion_id: int, cedula: str, usuario_id: int) -> None:
+        votacion, votante = self._votante_modificable(votacion_id, cedula, "retirar")
+        self.votante_repository.eliminar(votante)
+        self.bitacora.registrar(usuario_id, "eliminar", "votante", votacion_id,
+                                f"Cédula retirada del padrón de '{votacion.nombre}'")
+        self.db.commit()
 
     def participacion(self, votacion_id: int) -> dict:
         self.obtener_por_id(votacion_id)

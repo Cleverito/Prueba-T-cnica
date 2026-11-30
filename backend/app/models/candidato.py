@@ -8,7 +8,7 @@ class Candidato(Base):
     """
     Candidato postulado por un partido en una votación.
 
-    Restricciones (database/01_ddl.sql):
+    Restricciones (sql/01_ddl.sql):
     - fk_candidato_inscripcion: (votacion_id, partido_id) debe existir en
       inscripcion, es decir, el partido debe estar inscrito en esa votación.
       ON DELETE CASCADE: si se retira la inscripción, salen sus candidatos.
