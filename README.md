@@ -118,6 +118,10 @@ psql "$DATABASE_URL" -f database/02_vistas.sql
 
 La migración agrupa los datos en una votación cerrada, conserva los id y deja las tablas antiguas en el esquema `respaldo_prueba_tecnica`. Si algún dato no cumple las restricciones nuevas, se detiene sin cambiar nada y explica cuál.
 
+### Despliegue de esta rama
+
+Para publicar esta rama con su propia base de datos (aparte de la demo de `main`), sigue [`docs/despliegue_railway.md`](docs/despliegue_railway.md).
+
 ### Opción B: Demo desplegada en Railway
 
 La demo pública corresponde a la rama `main` (versión de la prueba técnica):
