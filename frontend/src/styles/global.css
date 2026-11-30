@@ -924,3 +924,134 @@ input:focus-visible {
 .seccion .lista-simple > li:last-child {
   border-bottom: none;
 }
+
+/* ── Resultados: barras horizontales de una sola serie ── */
+:root {
+  /* Color de la serie: validado con la guía de visualización
+     (banda de luminosidad, croma y contraste sobre blanco). */
+  --color-barra: #A33A2E;
+  --color-pista: #EFEBE1;
+}
+
+.total-votos {
+  margin: 0 0 var(--espacio-sm);
+  color: var(--color-tinta-suave);
+}
+
+.total-votos-cifra {
+  font-family: var(--fuente-display);
+  font-size: 1.8rem;
+  font-weight: 600;
+  color: var(--color-tinta);
+}
+
+.tabla-resultados th[scope="row"] {
+  font-weight: 600;
+  text-align: left;
+}
+
+.tabla-resultados .num {
+  text-align: right;
+  font-family: var(--fuente-mono);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.tabla-resultados .num-izq {
+  font-family: var(--fuente-mono);
+  font-size: 0.8rem;
+}
+
+.col-barra {
+  width: 55%;
+}
+
+.fila-partido td,
+.fila-partido th {
+  padding-top: 0.9rem;
+  border-bottom: none;
+}
+
+.fila-partido .col-barra {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.barra-pista {
+  flex: 1;
+  height: 10px;
+  background: var(--color-pista);
+  border-radius: 0 4px 4px 0;
+}
+
+.barra-valor {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--color-barra);
+  border-radius: 0 4px 4px 0;
+}
+
+.barra-etiqueta {
+  min-width: 2.5rem;
+  font-family: var(--fuente-mono);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--color-tinta);
+}
+
+.fila-candidato td {
+  padding-top: 0.3rem;
+  padding-bottom: 0.3rem;
+  font-size: 0.85rem;
+  color: var(--color-tinta-suave);
+  border-bottom: none;
+}
+
+.fila-candidato td:first-child {
+  padding-left: 1.5rem;
+}
+
+.tabla-resultados tbody {
+  border-bottom: 1px solid var(--color-linea);
+}
+
+.texto-directo {
+  font-style: italic;
+}
+
+/* ── Bitácora ── */
+.filtros {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0 var(--espacio-sm);
+}
+
+.nota-celda {
+  display: block;
+  font-family: var(--fuente-mono);
+  font-size: 0.7rem;
+  color: var(--color-tinta-suave);
+}
+
+.insignia-accion {
+  color: var(--color-tinta);
+}
+
+.tabla-bitacora td {
+  vertical-align: top;
+}
+
+.insignia {
+  white-space: nowrap;
+}
+
+.tabla-resultados th[scope="row"] {
+  font-family: var(--fuente-cuerpo);
+  font-size: 0.95rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--color-tinta);
+  border-bottom: none;
+}

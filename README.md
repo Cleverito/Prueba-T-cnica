@@ -4,7 +4,7 @@ API REST para administrar varias votaciones independientes (multivotación): par
 
 Proyecto académico individual. Backend en FastAPI + PostgreSQL, frontend en React, contenedorizado con Docker para desarrollo local y desplegable en Railway para pruebas en vivo.
 
-> **Rama `proyecto-bases-de-datos`**: evolución del proyecto para el curso de Bases de datos (Universidad Distrital Francisco José de Caldas). Pasa de 4 a 8 tablas, con el esquema definido en scripts SQL (`database/`). Incluye la base de datos, la API, la autenticación con JWT (roles administrador y testigo), la bitácora de auditoría y, en el frontend, el flujo del votante por votación, la guía del votante (chatbot de flujo guiado), el inicio de sesión y el panel del administrador (votaciones y sus estados, partidos inscritos, candidatos, padrón en lote, participación y cuentas de testigo; el testigo lo ve en solo lectura). **Las páginas de resultados y bitácora están en construcción.**
+> **Rama `proyecto-bases-de-datos`**: evolución del proyecto para el curso de Bases de datos (Universidad Distrital Francisco José de Caldas). Pasa de 4 a 8 tablas, con el esquema definido en scripts SQL (`database/`). Incluye la base de datos, la API, la autenticación con JWT (roles administrador y testigo), la bitácora de auditoría y, en el frontend, el flujo del votante por votación, la guía del votante (chatbot de flujo guiado), el inicio de sesión y el panel del administrador (votaciones y sus estados, partidos inscritos, candidatos, padrón en lote, participación, resultados, bitácora y cuentas de testigo; el testigo lo ve en solo lectura y los resultados solo con la votación cerrada).
 
 ## Tabla de contenidos
 

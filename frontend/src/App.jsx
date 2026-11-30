@@ -8,6 +8,7 @@ import PanelPage from "./pages/PanelPage";
 import VotacionPage from "./pages/VotacionPage";
 import PartidosPage from "./pages/PartidosPage";
 import TestigosPage from "./pages/TestigosPage";
+import BitacoraPage from "./pages/BitacoraPage";
 import "./styles/global.css";
 
 function App() {
@@ -37,6 +38,15 @@ function App() {
                 element={
                   <RutaProtegida>
                     <VotacionPage />
+                  </RutaProtegida>
+                }
+              />
+
+              <Route
+                path="/bitacora"
+                element={
+                  <RutaProtegida>
+                    <BitacoraPage />
                   </RutaProtegida>
                 }
               />

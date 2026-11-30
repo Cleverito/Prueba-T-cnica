@@ -7,6 +7,7 @@ import DatosVotacion from "../components/votacion/DatosVotacion";
 import PartidosInscritos from "../components/votacion/PartidosInscritos";
 import CandidatosVotacion from "../components/votacion/CandidatosVotacion";
 import PadronVotacion from "../components/votacion/PadronVotacion";
+import ResultadosVotacion from "../components/votacion/ResultadosVotacion";
 
 /**
  * Detalle de una votación. El administrador la configura; el testigo
@@ -72,6 +73,8 @@ function VotacionPage() {
         onCambio={cargar}
         onEliminada={() => navigate("/panel")}
       />
+
+      {votacion.estado !== "borrador" && <ResultadosVotacion votacion={votacion} />}
 
       <PartidosInscritos
         votacionId={votacionId}

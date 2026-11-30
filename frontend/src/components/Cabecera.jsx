@@ -24,9 +24,14 @@ function Cabecera() {
             Votar
           </NavLink>
           {usuario && (
-            <NavLink to="/panel" className={claseEnlace}>
-              Votaciones
-            </NavLink>
+            <>
+              <NavLink to="/panel" className={claseEnlace}>
+                Votaciones
+              </NavLink>
+              <NavLink to="/bitacora" className={claseEnlace}>
+                Bitácora
+              </NavLink>
+            </>
           )}
           {esAdmin && (
             <>
